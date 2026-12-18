@@ -1,0 +1,14 @@
+version = "1.21.4"
+biome_check = false
+
+[seeds]
+structure_range = [0, 16]
+threads = 0
+
+[area]
+min = [0, 0]
+max = [95, 511]
+
+[[condition]]
+type = "structure"
+structure = "swamp_hut"

@@ -1,0 +1,34 @@
+version = "1.21.4"
+
+[seeds]
+range = [0, 1000000]
+threads = 0
+
+[area]
+min = [-2048, -2048]
+max = [2047, 2047]
+
+[[condition]]
+id = "quad"
+type = "structure_cluster"
+structure = "swamp_hut"
+count = 4
+radius = 128
+
+[[condition]]
+type = "structure"
+structure = "swamp_hut"
+area = { min = [0, 0], max = [95, 511] }
+
+[[condition]]
+type = "fortress_crossroads"
+min_crossroads = 5
+biome = "soul_sand_valley"
+biome_clear_radius = 64
+
+[[condition]]
+type = "biomes_present"
+center = [0, 0]
+radius = 2000
+biomes = "all"
+exclude = ["deep_dark"]

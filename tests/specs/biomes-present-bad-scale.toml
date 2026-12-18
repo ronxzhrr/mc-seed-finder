@@ -1,0 +1,16 @@
+version = "1.21.4"
+
+[seeds]
+range = [0, 64]
+threads = 0
+
+[area]
+min = [-256, -256]
+max = [255, 255]
+
+[[condition]]
+type = "biomes_present"
+center = [0, 0]
+radius = 256
+scale = 8
+biomes = ["jungle"]

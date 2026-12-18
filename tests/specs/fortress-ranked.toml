@@ -1,0 +1,8 @@
+version = "1.21.4"
+seeds = { range = [1, 129], threads = 1 }
+area = { min = [0, 0], max = [431, 431] }
+
+[[condition]]
+type = "fortress_crossroads"
+min_crossroads = 1
+biome = "soul_sand_valley"

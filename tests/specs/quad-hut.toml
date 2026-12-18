@@ -1,0 +1,12 @@
+version = "1.21.4"
+biome_check = false
+
+[area]
+min = [-2048, -2048]
+max = [2559, 2559]
+
+[[condition]]
+type = "structure_cluster"
+structure = "swamp_hut"
+count = 4
+radius = 300

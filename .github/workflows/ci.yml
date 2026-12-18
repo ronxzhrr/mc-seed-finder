@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace tests
+        run: cargo test --locked --release --workspace
+
+      - name: Build release CLI binary
+        run: cargo build --release --locked -p mc-seed-finder
+
+      - name: Verify workspace metadata and notices
+        run: bash tests/verify-workspace-metadata.sh
+
+      - name: Verify repository hygiene
+        run: bash tests/verify-repo-hygiene.sh
+
+      - name: Verify SIMD backend bit-exact parity and CLI contract
+        run: bash tests/verify-simd-backend.sh
+
+      - name: Verify CLI presets and scout all
+        run: bash tests/verify-cli-ergonomics.sh
+
+      - name: Verify shared CUDA/Metal C11 monument core parity
+        run: bash tests/verify-cuda-monument-core.sh
+
+      - name: Verify macOS Metal GPU helper builds
+        if: runner.os == 'macOS'
+        run: bash tools/metal/build.sh
+
+      - name: Verify release docs, examples, and workflows
+        run: bash tests/verify-release-docs.sh
+
+      - name: Run desktop control panel unit tests
+        run: python3 -I -m unittest discover -s tests/control
+
+      - name: Run Stage C helper unit tests
+        run: python3 -I -m unittest discover -s tests/stagec

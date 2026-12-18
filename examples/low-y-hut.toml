@@ -1,0 +1,20 @@
+# Java 1.21.x deep-cave low-Y swamp hut search (phase-1 prefilter + phase-2 terrain check).
+# Validate: mc-seed-finder check examples/low-y-hut.toml
+# Search:   mc-seed-finder search examples/low-y-hut.toml --matches --live
+
+version = "1.21.4"
+biome_check = true
+
+[seeds]
+range = [0, 10000]
+threads = 0
+
+[area]
+min = [-8192, -8192]
+max = [8191, 8191]
+
+[[condition]]
+id = "low_y"
+type = "low_y_hut"
+radius = 8192
+max_avg_y = -40

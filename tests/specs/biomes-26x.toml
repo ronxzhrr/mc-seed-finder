@@ -1,0 +1,11 @@
+version = "26.4"
+
+[area]
+min = [-512, -512]
+max = [511, 511]
+
+[[condition]]
+type = "biomes_present"
+center = [0, 0]
+radius = 512
+biomes = ["sulfur_caves", "dappled_forest", "ice_caves"]

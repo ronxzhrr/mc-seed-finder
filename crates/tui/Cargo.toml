@@ -1,0 +1,18 @@
+[package]
+name = "tui"
+description = "Terminal map browser and interactive search UI for mc-seed-finder"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+biome = { path = "../biome" }
+engine = { path = "../engine" }
+map = { path = "../map" }
+spec = { path = "../spec" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"

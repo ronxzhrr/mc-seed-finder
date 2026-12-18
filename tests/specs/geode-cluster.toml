@@ -1,0 +1,10 @@
+version = "1.21.4"
+biome_check = false
+seeds = { range = [0, 64], threads = 1 }
+area = { min = [0, 0], max = [0, 0] }
+
+[[condition]]
+type = "geode_cluster"
+center = [-107, 311]
+radius = 512
+min_geodes = 18

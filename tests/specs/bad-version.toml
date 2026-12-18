@@ -1,0 +1,9 @@
+version = "1.19.2"
+
+[area]
+min = [-512, -512]
+max = [511, 511]
+
+[[condition]]
+type = "structure"
+structure = "swamp_hut"

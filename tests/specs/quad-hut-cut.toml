@@ -1,0 +1,21 @@
+version = "1.21.4"
+biome_check = false
+
+# One block short of the quad's east member at x = -1456, so only 3 of its 4 huts are inside.
+[area]
+min = [-1696, 784]
+max = [-1457, 1264]
+
+[[condition]]
+id = "four"
+type = "structure_cluster"
+structure = "swamp_hut"
+count = 4
+radius = 300
+
+[[condition]]
+id = "three"
+type = "structure_cluster"
+structure = "swamp_hut"
+count = 3
+radius = 300

@@ -1,0 +1,8 @@
+version = "1.21.4"
+
+[area]
+min = [-512, -512]
+max = [511, 511]
+
+[[condition]]
+type = "foo"

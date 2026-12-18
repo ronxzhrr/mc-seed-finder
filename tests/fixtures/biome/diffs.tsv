@@ -1,0 +1,16 @@
+seed	qx	qy	qz	version_a	biome_a	version_b	biome_b
+0	-19889	16	-6310	1.21.1	dark_forest	1.21.4	pale_garden
+0	-19630	16	6862	1.21.1	dark_forest	1.21.4	pale_garden
+0	-19223	16	-15745	1.21.1	dark_forest	1.21.4	pale_garden
+0	-19852	16	3384	1.21.4	dark_forest	1.21.5	pale_garden
+0	-19778	16	11265	1.21.4	dark_forest	1.21.5	pale_garden
+0	-19408	16	14817	1.21.4	dark_forest	1.21.5	pale_garden
+0	-20000	16	1941	26.1	desert	26.2	sulfur_caves
+0	-20000	16	15150	26.1	windswept_hills	26.2	sulfur_caves
+0	-19963	16	-19445	26.1	windswept_hills	26.2	sulfur_caves
+0	-20000	16	-7124	26.2	plains	26.3	dappled_forest
+0	-20000	16	8120	26.2	plains	26.3	dappled_forest
+0	-20000	16	8157	26.2	plains	26.3	dappled_forest
+0	-19852	16	-18779	26.3	beach	26.4	savanna
+0	-19556	16	-19556	26.3	plains	26.4	forest
+0	-19482	16	2718	26.3	jungle	26.4	wooded_badlands

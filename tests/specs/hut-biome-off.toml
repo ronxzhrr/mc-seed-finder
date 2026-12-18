@@ -1,0 +1,10 @@
+version = "1.21.4"
+biome_check = false
+
+[area]
+min = [-4096, -4096]
+max = [4095, 4095]
+
+[[condition]]
+type = "structure"
+structure = "swamp_hut"

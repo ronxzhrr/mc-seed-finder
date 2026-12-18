@@ -1,0 +1,11 @@
+version = "1.21.4"
+
+[area]
+min = [-4096, -4096]
+max = [4095, 4095]
+
+[[condition]]
+type = "structure_cluster"
+structure = "swamp_hut"
+count = 3
+radius = 260

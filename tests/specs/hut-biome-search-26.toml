@@ -1,0 +1,13 @@
+version = "26.2"
+
+[seeds]
+range = [0, 2]
+threads = 0
+
+[area]
+min = [-2560, -3072]
+max = [-2049, -2561]
+
+[[condition]]
+type = "structure"
+structure = "swamp_hut"

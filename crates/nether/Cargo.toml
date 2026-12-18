@@ -1,0 +1,13 @@
+[package]
+name = "nether"
+description = "Minecraft Java Nether biome sampling and fortress piece generation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+biome = { path = "../biome" }
+mcrng = { path = "../mcrng" }

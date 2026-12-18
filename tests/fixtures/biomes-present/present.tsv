@@ -1,0 +1,10 @@
+version	seed	cx	cz	radius	scale	y	biome
+1.21.4	0	0	0	512	16	64	ocean
+1.21.4	0	0	0	512	16	64	plains
+1.21.4	0	0	0	512	16	64	forest
+1.21.4	0	0	0	512	16	64	river
+1.21.4	0	0	0	512	16	64	beach
+1.21.4	0	0	0	512	16	64	deep_ocean
+1.21.4	0	0	0	512	16	64	birch_forest
+1.21.4	0	0	0	512	16	64	savanna
+1.21.4	0	0	0	512	16	64	lukewarm_ocean

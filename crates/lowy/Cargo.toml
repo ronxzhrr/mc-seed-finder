@@ -1,0 +1,15 @@
+[package]
+name = "lowy"
+description = "Minecraft Java 1.21.x terrain density, carvers, aquifers, ore veins, and low-Y swamp hut checks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+mcrng = { path = "../mcrng" }
+
+[dev-dependencies]
+biome = { path = "../biome" }

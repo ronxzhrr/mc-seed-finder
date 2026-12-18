@@ -1,0 +1,21 @@
+# Nether fortress crossroads group inside a Soul Sand Valley (64-block clearance).
+# Validate: mc-seed-finder check examples/fortress-ssv.toml
+# Locate:   mc-seed-finder locate examples/fortress-ssv.toml --seed 0
+
+version = "1.21.4"
+biome_check = true
+
+[seeds]
+range = [0, 100000]
+threads = 0
+
+[area]
+min = [-1024, -1024]
+max = [1023, 1023]
+
+[[condition]]
+id = "fortress_ssv"
+type = "fortress_crossroads"
+min_crossroads = 5
+biome = "soul_sand_valley"
+biome_clear_radius = 64

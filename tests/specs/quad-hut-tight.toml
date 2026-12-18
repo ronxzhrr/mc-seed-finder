@@ -1,0 +1,13 @@
+version = "1.21.4"
+biome_check = false
+
+# Bounding box of the seed-0 quad from quad-hut.toml; no region lies wholly inside it.
+[area]
+min = [-1696, 784]
+max = [-1456, 1264]
+
+[[condition]]
+type = "structure_cluster"
+structure = "swamp_hut"
+count = 4
+radius = 300

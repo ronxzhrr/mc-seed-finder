@@ -1,0 +1,23 @@
+[package]
+name = "mc-seed-finder"
+description = "Fast Minecraft Java 1.20+ seed filter, structure finder, and resource scout CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+biome = { path = "../biome" }
+engine = { path = "../engine" }
+lowy = { path = "../lowy" }
+map = { path = "../map" }
+nether = { path = "../nether" }
+serde_json = "1"
+spec = { path = "../spec" }
+toml = "1"
+tui = { path = "../tui" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"

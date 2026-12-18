@@ -1,0 +1,22 @@
+# Quad witch hut search with swamp biome check and full 1764-block spawn volume.
+# Validate: mc-seed-finder check examples/quad-witch.toml
+# Search:   mc-seed-finder search examples/quad-witch.toml --matches --top 5
+
+version = "1.21.4"
+biome_check = true
+
+[seeds]
+structure_range = [0, 1048576]
+threads = 0
+
+[area]
+min = [-2048, -2048]
+max = [2047, 2047]
+
+[[condition]]
+id = "quad_witch"
+type = "structure_cluster"
+structure = "swamp_hut"
+count = 4
+radius = 128
+min_volume = 1764

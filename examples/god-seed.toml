@@ -1,0 +1,42 @@
+# Multi-condition technical survival "god seed" search example.
+# Validate: mc-seed-finder check examples/god-seed.toml
+# Search:   mc-seed-finder search examples/god-seed.toml --matches --live
+
+version = "1.21.4"
+biome_check = true
+
+[seeds]
+range = [0, 100000]
+threads = 0
+
+[area]
+min = [-4096, -4096]
+max = [4095, 4095]
+
+[[condition]]
+id = "quad_witch"
+type = "structure_cluster"
+structure = "swamp_hut"
+count = 4
+radius = 128
+
+[[condition]]
+id = "quad_monument"
+type = "monument_cluster"
+count = 4
+tier = 2
+radius = 160
+
+[[condition]]
+id = "low_y"
+type = "low_y_hut"
+radius = 4096
+max_avg_y = -40
+
+[[condition]]
+id = "fortress_ssv"
+type = "fortress_crossroads"
+area = { min = [-1024, -1024], max = [1023, 1023] }
+min_crossroads = 5
+biome = "soul_sand_valley"
+biome_clear_radius = 64

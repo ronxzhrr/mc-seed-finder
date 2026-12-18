@@ -1,0 +1,5 @@
+{"seed":1,"future":17,"in":{"source":"pool"},"matches":[{"condition":"a","volume":1764,"afk":[0,64,0],"members":[[0,0],[10,0]]},{"tier":3,"radius":1,"members":[[0,0],[2,0]]},{"avg_y":-64,"x":0,"z":0},{"crossroads":9,"x":0,"z":0}]}
+{"seed":2,"matches":[{"avg_y":-55,"x":0,"z":0},{"condition":9,"volume":882,"afk":[60000,50,80000],"members":[[0,0],[20,0]]},{"tier":3,"radius":3,"members":[[0,0],[6,0]]}],"stagec":{"members":[{"x":0,"z":0}],"total":{"trial_spawner":80,"vault":10}}}
+{"seed":3,"matches":[{"volume":441,"members":[[0,0],[6,0]]},{"tier":2,"radius":2.5,"members":[[0,0],[3,4]]},{"avg_y":-52,"x":0,"z":0},{"crossroads":4,"x":0,"z":0}],"stagec":{"total":{"trial_spawner":40}}}
+{"seed":4,"matches":[{"avg_y":-40,"x":0,"z":0},{"volume":441},{"tier":2,"members":[[0,0],[8,0]],"radius":4},{"chunks":15,"x":0,"z":0},{"geodes":10,"x":0,"z":0},{"biomes":["river"],"radius":64,"x":0,"y":-56,"z":0}],"stagec":{"total":{"trial_spawner":0}}}
+{"seed":5,"sisters":"all","matches":[{"chunks":35,"x":0,"z":0},{"geodes":21,"x":0,"z":0},{"biomes":["river","frozen_river"],"radius":128,"coverage":0.75,"x":0,"y":-56,"z":0},{"center":[0,0],"radius":512,"found":2}]}

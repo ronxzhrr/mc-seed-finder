@@ -1,0 +1,48 @@
+# Run outputs and data
+out/
+data/
+samples/
+*.csv
+
+# Secrets
+.env
+.env.*
+!.env.example
+.token
+*.token
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+id_rsa*
+credentials*
+cookies*
+.npmrc
+.netrc
+.pypirc
+auth.json
+secrets*
+*.secret
+*.session
+
+# Deps, build, cache, OS
+bin/
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+dist/
+build/
+*.log
+logs/
+.DS_Store
+
+# Agent / worktree dirs
+.worktrees/
+.claude/worktrees/
+.claude/settings.local.json
+
+# Stack
+target/

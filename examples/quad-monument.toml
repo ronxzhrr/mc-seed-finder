@@ -1,0 +1,21 @@
+# Tier-3 (true quad, r <= 128) ocean monument cluster with deep-ocean viability checks.
+# Validate: mc-seed-finder check examples/quad-monument.toml
+# Search:   mc-seed-finder search examples/quad-monument.toml --matches --live
+
+version = "1.21.4"
+biome_check = true
+
+[seeds]
+structure_range = [0, 1048576]
+threads = 0
+
+[area]
+min = [-4096, -4096]
+max = [4095, 4095]
+
+[[condition]]
+id = "quad_monument"
+type = "monument_cluster"
+count = 4
+tier = 3
+radius = 128

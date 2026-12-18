@@ -1,0 +1,12 @@
+version = "1.21.4"
+
+[seeds]
+range = [0, 16]
+
+[area]
+min = [-512, -512]
+max = [511, 511]
+
+[[condition]]
+type = "fortress_crossroads"
+min_crossroads = 5
