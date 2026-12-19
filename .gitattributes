@@ -1,0 +1,4 @@
+# Tests parse fixtures byte for byte, so every checkout (Windows included) keeps LF.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
