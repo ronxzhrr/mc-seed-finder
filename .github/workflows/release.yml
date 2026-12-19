@@ -22,12 +22,23 @@ jobs:
           - name: macos-arm64
             os: macos-latest
             target: aarch64-apple-darwin
+            ext: ""
+            archive: tar.gz
           - name: linux-x86_64
             os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
+            ext: ""
+            archive: tar.gz
           - name: linux-arm64
             os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+            ext: ""
+            archive: tar.gz
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: ".exe"
+            archive: zip
 
     steps:
       - name: Checkout repository
@@ -48,6 +59,7 @@ jobs:
 
       - name: Build macOS Metal GPU helper
         if: matrix.name == 'macos-arm64'
+        shell: bash
         run: bash tools/metal/build.sh "target/${{ matrix.target }}/release/monument-quads-metal"
 
       - name: Package release archive
@@ -55,22 +67,27 @@ jobs:
         run: |
           set -euo pipefail
           pkg="mc-seed-finder-${GITHUB_REF_NAME}-${{ matrix.name }}"
+          ext="${{ matrix.ext }}"
           mkdir -p "dist/${pkg}"
-          cp "target/${{ matrix.target }}/release/mc-seed-finder" "dist/${pkg}/mc-seed-finder"
+          cp "target/${{ matrix.target }}/release/mc-seed-finder${ext}" "dist/${pkg}/mc-seed-finder${ext}"
           if [ -f "target/${{ matrix.target }}/release/monument-quads-metal" ]; then
             cp "target/${{ matrix.target }}/release/monument-quads-metal" "dist/${pkg}/monument-quads-metal"
             chmod +x "dist/${pkg}/monument-quads-metal"
           fi
           cp LICENSE THIRD_PARTY_NOTICES.md README.md "dist/${pkg}/"
-          chmod +x "dist/${pkg}/mc-seed-finder"
-          tar -C dist -czf "dist/${pkg}.tar.gz" "${pkg}"
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            powershell.exe -NoProfile -Command "Compress-Archive -Path 'dist/${pkg}' -DestinationPath 'dist/${pkg}.zip'"
+          else
+            chmod +x "dist/${pkg}/mc-seed-finder"
+            tar -C dist -czf "dist/${pkg}.tar.gz" "${pkg}"
+          fi
           rm -rf "dist/${pkg}"
 
       - name: Upload archive artifact
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.name }}
-          path: dist/*.tar.gz
+          path: dist/mc-seed-finder-*
 
   release:
     name: Publish GitHub Release
@@ -89,7 +106,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          sha256sum *.tar.gz > SHA256SUMS.txt
+          sha256sum *.tar.gz *.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create GitHub Release
@@ -98,4 +115,5 @@ jobs:
           generate_release_notes: true
           files: |
             dist/*.tar.gz
+            dist/*.zip
             dist/SHA256SUMS.txt

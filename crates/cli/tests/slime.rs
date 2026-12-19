@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
-use std::io::Write;
-use std::process::{Command, Output, Stdio};
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const SPEC: &str = r#"
 version = "1.21.4"
@@ -15,21 +17,20 @@ min_chunks = 38
 "#;
 
 fn invoke(command: &str, spec: &str, extra: &[&str], code: i32) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_mc-seed-finder"))
-        .args([command, "/dev/stdin"])
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "slime-{}-{}.toml",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(&path, spec).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mc-seed-finder"))
+        .arg(command)
+        .arg(&path)
         .args(extra)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .output()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(spec.as_bytes())
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
+    let _ = fs::remove_file(&path);
     assert_eq!(output.status.code(), Some(code), "{output:?}");
     output
 }

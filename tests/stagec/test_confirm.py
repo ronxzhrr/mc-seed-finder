@@ -8,7 +8,7 @@ import unittest
 from zipfile import ZipFile
 
 from regions import chunk, scratch, section, write_regions
-from test_server import FAKE
+from test_server import FAKE, minimal_env, write_fake_java
 
 TOOL = Path(__file__).resolve().parents[2] / "tools/stagec/confirm.py"
 # Simulate a chunk that was full at flush but incomplete in the final save.
@@ -35,9 +35,7 @@ class ConfirmTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.worlds = self.root / "worlds"
-        java = self.root / "fake-java"
-        java.write_text(f"#!{sys.executable} -I\n" + FAKE + FINAL_SAVE)
-        java.chmod(0o755)
+        self.java = write_fake_java(self.root, "fake-java", FAKE + FINAL_SAVE)
         self.jar = self.root / "fallback" / "server.jar"
         self.jar.parent.mkdir()
         with ZipFile(self.jar, "w") as jar:
@@ -49,9 +47,9 @@ class ConfirmTests(unittest.TestCase):
             for row in lines:
                 stream.write(row if isinstance(row, bytes) else (json.dumps(row) + "\n").encode())
         result = subprocess.run(
-            [sys.executable, "-I", TOOL, "--java", "./fake-java", "--jar", self.jar,
+            [sys.executable, "-I", TOOL, "--java", "./" + self.java.name, "--jar", self.jar,
              "--worlds", self.worlds, "--matches", path, "--timeout", "3", *args],
-            env={"PATH": str(self.root) + os.pathsep + os.defpath},
+            env=minimal_env(self.root),
             cwd=self.root, text=True, capture_output=True, timeout=10)
         self.assertEqual(result.returncode, code, result.stderr)
         self.assertNotIn("Traceback", result.stderr)

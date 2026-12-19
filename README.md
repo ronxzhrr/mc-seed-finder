@@ -12,7 +12,7 @@ Fast Minecraft Java 1.20–1.21.x / 26.x seed finder in Rust: filter seeds with 
 - **Nether fortresses**: crossroads groups, optionally inside one biome such as `soul_sand_valley`.
 - **Known-seed scout**: rank caves, iron/copper ore veins, underground biomes and calcite near any point.
 - **48-bit pools**: enumerate structure-seed bases, join two pools, then expand to full world seeds.
-- **CPU and GPU**: pure CPU with SIMD (NEON / AVX2), or Metal (macOS) / CUDA (Linux) for monument pools. All modes give identical output.
+- **CPU and GPU**: pure CPU with SIMD (NEON / AVX2), or Metal (macOS) / CUDA (Linux & Windows) for monument pools. All modes give identical output.
 
 ## Searchers
 
@@ -76,7 +76,7 @@ More: [`docs/architecture.md`](./docs/architecture.md).
 
 ## Install and quickstart
 
-Platforms: macOS and Linux. Windows is experimental and not covered by v0.1.0.
+Platforms: macOS, Linux, and Windows (x86_64).
 
 Needs Rust 1.91 or newer.
 
@@ -86,7 +86,7 @@ cd mc-seed-finder
 cargo build --release --locked
 ```
 
-The binary is `target/release/mc-seed-finder`.
+The binary is `target/release/mc-seed-finder` (or `target\release\mc-seed-finder.exe` on Windows). For the optional desktop control panel on Windows (Python 3.10+ with Tk on `PATH`), run `tools\control\build-windows.cmd` and start `target\release\SeedFinder.exe`.
 
 ```sh
 mc-seed-finder presets
@@ -107,7 +107,7 @@ cargo test --locked
 
 - Tests run offline against checked-in fixtures. No other repo is needed.
 - Regenerating fixtures (optional): point `CUBIOMES_DIR` and `LOWY_ORACLE_DIR` at local checkouts of the projects in [License and credits](#license-and-credits).
-- GPU helpers (optional): `bash tools/metal/build.sh` (macOS) or `bash tools/cuda/build.sh` (Linux, needs `nvcc`).
+- GPU helpers (optional): `bash tools/metal/build.sh` (macOS), `bash tools/cuda/build.sh` (Linux, needs `nvcc`), or `tools\cuda\build.cmd` (Windows, needs `nvcc`).
 
 Rules, commit style and dependency policy: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 

@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
 
     steps:
       - name: Checkout repository
@@ -25,6 +25,11 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Cache Cargo registry and build
         uses: Swatinem/rust-cache@v2
@@ -41,30 +46,51 @@ jobs:
       - name: Build release CLI binary
         run: cargo build --release --locked -p mc-seed-finder
 
+      - name: Build and test Windows desktop launcher
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --edition 2024 --test tools/control/window.rs -o target/release/window-test.exe
+          ./target/release/window-test.exe
+          rm -f target/release/window-test.exe
+          rustc --edition 2024 -O tools/control/window.rs -o target/release/SeedFinder.exe
+
       - name: Verify workspace metadata and notices
+        shell: bash
         run: bash tests/verify-workspace-metadata.sh
 
       - name: Verify repository hygiene
+        shell: bash
         run: bash tests/verify-repo-hygiene.sh
 
       - name: Verify SIMD backend bit-exact parity and CLI contract
+        shell: bash
         run: bash tests/verify-simd-backend.sh
 
       - name: Verify CLI presets and scout all
+        shell: bash
         run: bash tests/verify-cli-ergonomics.sh
 
       - name: Verify shared CUDA/Metal C11 monument core parity
+        shell: bash
         run: bash tests/verify-cuda-monument-core.sh
 
       - name: Verify macOS Metal GPU helper builds
         if: runner.os == 'macOS'
+        shell: bash
         run: bash tools/metal/build.sh
 
       - name: Verify release docs, examples, and workflows
+        shell: bash
         run: bash tests/verify-release-docs.sh
 
+      - name: Verify official Windows support contract
+        shell: bash
+        run: bash tests/verify-windows-support.sh
+
       - name: Run desktop control panel unit tests
-        run: python3 -I -m unittest discover -s tests/control
+        run: python -I -m unittest discover -s tests/control
 
       - name: Run Stage C helper unit tests
-        run: python3 -I -m unittest discover -s tests/stagec
+        run: python -I -m unittest discover -s tests/stagec

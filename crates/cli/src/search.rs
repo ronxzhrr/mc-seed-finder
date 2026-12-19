@@ -17,10 +17,81 @@ use std::{
 };
 
 static CANCEL: AtomicBool = AtomicBool::new(false);
+// Set once the checkpoint and final summary are written; the console close handler waits for it.
+#[cfg(windows)]
+static FINISHED: AtomicBool = AtomicBool::new(false);
 
 #[cfg(unix)]
 extern "C" fn cancel(_: libc::c_int) {
     CANCEL.store(true, Ordering::Relaxed);
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn cancel_console(ctrl_type: u32) -> i32 {
+    const CTRL_C_EVENT: u32 = 0;
+    const CTRL_BREAK_EVENT: u32 = 1;
+    const CTRL_CLOSE_EVENT: u32 = 2;
+    // Match Unix SA_RESETHAND: first signal requests graceful stop; a second
+    // signal falls through to the default handler (0 = FALSE) to kill the process.
+    if matches!(
+        ctrl_type,
+        CTRL_C_EVENT | CTRL_BREAK_EVENT | CTRL_CLOSE_EVENT
+    ) && !CANCEL.swap(true, Ordering::Relaxed)
+    {
+        // Windows ends the process once a close handler returns (about 5 s at most),
+        // so wait here for the search to save its checkpoint.
+        if ctrl_type == CTRL_CLOSE_EVENT {
+            for _ in 0..45 {
+                if FINISHED.load(Ordering::Relaxed) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+        return 1;
+    }
+    0
+}
+
+#[cfg(unix)]
+fn install_cancel_handler() -> Result<(), String> {
+    for signal in [libc::SIGINT, libc::SIGTERM] {
+        // SAFETY: zeroed is a valid sigaction; the handler has C ABI and only stores to a
+        // static atomic. SA_RESETHAND: a second signal kills the process, no SA_RESTART so
+        // a blocked write returns instead of hiding the cancel.
+        let failed = unsafe {
+            let mut action: libc::sigaction = std::mem::zeroed();
+            action.sa_sigaction = cancel as *const () as libc::sighandler_t;
+            action.sa_flags = libc::SA_RESETHAND;
+            libc::sigemptyset(&mut action.sa_mask);
+            libc::sigaction(signal, &action, std::ptr::null_mut()) != 0
+        };
+        if failed {
+            return Err(io::Error::last_os_error().to_string());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn install_cancel_handler() -> Result<(), String> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetConsoleCtrlHandler(
+            handler: Option<unsafe extern "system" fn(u32) -> i32>,
+            add: i32,
+        ) -> i32;
+    }
+    // SAFETY: `cancel_console` has system ABI and only accesses the static atomic `CANCEL`.
+    if unsafe { SetConsoleCtrlHandler(Some(cancel_console), 1) } == 0 {
+        return Err(io::Error::last_os_error().to_string());
+    }
+    Ok(())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn install_cancel_handler() -> Result<(), String> {
+    Ok(())
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -447,23 +518,7 @@ pub(super) fn run(
     let live = flags.live || k.is_some() || flags.progress.is_some();
     // Plain search keeps the default signal behaviour (killed = non-zero exit).
     if live || flags.checkpoint.is_some() {
-        // shortcut: no graceful Ctrl-C stop on Windows, add SetConsoleCtrlHandler when a Windows user needs it
-        #[cfg(unix)]
-        for signal in [libc::SIGINT, libc::SIGTERM] {
-            // SAFETY: zeroed is a valid sigaction; the handler has C ABI and only stores to a
-            // static atomic. SA_RESETHAND: a second signal kills the process, no SA_RESTART so
-            // a blocked write returns instead of hiding the cancel.
-            let failed = unsafe {
-                let mut action: libc::sigaction = std::mem::zeroed();
-                action.sa_sigaction = cancel as *const () as libc::sighandler_t;
-                action.sa_flags = libc::SA_RESETHAND;
-                libc::sigemptyset(&mut action.sa_mask);
-                libc::sigaction(signal, &action, std::ptr::null_mut()) != 0
-            };
-            if failed {
-                return Err(io::Error::last_os_error().to_string());
-            }
-        }
+        install_cancel_handler()?;
     }
     let checked = AtomicU64::new(0);
     let start = Instant::now();
@@ -622,6 +677,8 @@ pub(super) fn run(
             json!({"top": ranking.json(), "complete": !CANCEL.load(Ordering::Relaxed)})
         ))?;
     }
+    #[cfg(windows)]
+    FINISHED.store(true, Ordering::Relaxed);
     Ok(())
 }
 

@@ -4,7 +4,13 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-python3 -I - <<'PY'
+if command -v python3 >/dev/null 2>&1 && python3 -c "import sys" >/dev/null 2>&1; then
+    PYTHON=python3
+else
+    PYTHON=python
+fi
+
+"$PYTHON" -I - <<'PY'
 import json, pathlib, subprocess, sys
 
 meta = json.loads(
@@ -24,7 +30,7 @@ for p in pkgs:
     assert p["keywords"], f"{name}: missing keywords"
     assert p["categories"], f"{name}: missing categories"
 
-notices = pathlib.Path("THIRD_PARTY_NOTICES.md").read_text()
+notices = pathlib.Path("THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
 for needle in [
     "Copyright (c) 2020 Cubitect",
     "Copyright (c) 2026 M33Galaxy, SunnySlopes",
@@ -32,7 +38,7 @@ for needle in [
 ]:
     assert needle in notices, f"THIRD_PARTY_NOTICES.md missing {needle!r}"
 
-readme = pathlib.Path("README.md").read_text()
+readme = pathlib.Path("README.md").read_text(encoding="utf-8")
 assert "Not an official Minecraft product" in readme, "README.md missing Mojang disclaimer"
 
 for path in [

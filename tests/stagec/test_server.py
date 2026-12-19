@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from regions import chunk, scratch, write_regions
 
@@ -31,6 +31,7 @@ from pathlib import Path
 
 if Path("ignore-stop").exists():
     signal.signal(signal.SIGTERM, lambda *_: Path("terminated").write_text(str(os.getpid())))
+Path("pid").write_text(str(os.getpid()))
 Path("args").write_text(json.dumps(sys.argv[1:]))
 if not Path("hang").exists():
     print("[Server thread/INFO]: Done (1.0s)!", flush=True)
@@ -51,15 +52,49 @@ for line in sys.stdin:
 """
 
 
+def write_fake_java(directory, name, body):
+    if os.name == "posix":
+        path = directory / name
+        path.write_text(f"#!{sys.executable} -I\n" + body, encoding="utf-8")
+        path.chmod(0o755)
+        return path
+    script = directory / f"{name}.py"
+    script.write_text(body, encoding="utf-8")
+    wrapper = directory / f"{name}.cmd"
+    wrapper.write_text(f'@echo off\r\n"{sys.executable}" -I "{script}" %*\r\n', encoding="utf-8")
+    return wrapper
+
+
+def windows_process_alive(pid):
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    code = ctypes.c_ulong()
+    try:
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+    finally:
+        kernel32.CloseHandle(handle)
+    return bool(ok) and code.value == 259  # STILL_ACTIVE
+
+
+def minimal_env(path_dir):
+    env = {"PATH": str(path_dir) + os.pathsep + os.defpath}
+    if os.name == "nt":
+        for key in ("SYSTEMROOT", "COMSPEC", "PATHEXT", "WINDIR"):
+            if key in os.environ:
+                env[key] = os.environ[key]
+    return env
+
+
 class ServerTests(unittest.TestCase):
     def setUp(self):
         tmp = scratch()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()  # macOS temp dirs sit behind the /var -> /private/var link
         self.world = self.root / "server"
-        java = self.root / "java"
-        java.write_text(f"#!{sys.executable} -I\n" + FAKE)
-        java.chmod(0o755)
+        self.java = write_fake_java(self.root, "java", FAKE)
         (self.root / "fake.jar").touch()
         self.windows = self.root / "windows"
         self.windows.write_text('{"x":-8,"z":-10,"size":256}\n{"x":512,"z":2,"size":4}\n')
@@ -67,7 +102,7 @@ class ServerTests(unittest.TestCase):
     def server(self, *args, code=0, fast=False, timeout=15, env=None):
         script = ["-c", FAST_SERVER, TOOL.parent] if fast else [TOOL]
         proc = subprocess.run(
-            [sys.executable, "-I", *script, "--java", "./java", "--jar", "fake.jar",
+            [sys.executable, "-I", *script, "--java", "./" + self.java.name, "--jar", "fake.jar",
              "--world", self.world, "--seed", "-123", "--windows", self.windows, *args],
             cwd=self.root, text=True, capture_output=True, timeout=timeout, env=env)
         self.assertEqual(proc.returncode, code, proc.stderr)
@@ -153,9 +188,34 @@ class ServerTests(unittest.TestCase):
         result = self.server("--accept-eula", fast=True, timeout=4, code=3)
         self.assertEqual(result.stderr, "server: timeout during shutdown, 0 chunks not full\n")
         self.assertEqual((self.world / "commands").read_text().splitlines()[-1], "stop")
-        pid = int((self.world / "terminated").read_text())
-        with self.assertRaises(ProcessLookupError):
-            os.kill(pid, 0)  # Existence check only.
+        if os.name == "posix":
+            pid = int((self.world / "terminated").read_text())
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)  # Existence check only.
+        else:
+            # The fake runs under a .cmd wrapper, so this checks the whole tree was killed.
+            pid = int((self.world / "pid").read_text())
+            deadline = time.monotonic() + 3
+            while windows_process_alive(pid) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertFalse(windows_process_alive(pid))
+
+    def test_windows_shutdown_kills_process_tree(self):
+        with patch.object(sys, "path", [str(TOOL.parent), *sys.path]):
+            import server
+        proc = SimpleNamespace(pid=4242, terminate=Mock())
+        with patch.object(server.os, "name", "nt"), \
+                patch.dict(server.os.environ, {"SYSTEMROOT": "C:\\Windows"}), \
+                patch.object(server.subprocess, "run") as run:
+            server.terminate(proc)
+        cmd = run.call_args.args[0]
+        self.assertTrue(cmd[0].endswith("taskkill.exe"))
+        self.assertEqual(cmd[1:], ["/T", "/F", "/PID", "4242"])
+        proc.terminate.assert_not_called()
+        with patch.object(server.os, "name", "nt"), \
+                patch.object(server.subprocess, "run", side_effect=OSError):
+            server.terminate(proc)
+        proc.terminate.assert_called_once_with()
 
     def test_server_timing(self):
         with patch.object(sys, "path", [str(TOOL.parent), *sys.path]):
@@ -167,12 +227,53 @@ class ServerTests(unittest.TestCase):
         self.assertIn("120 s", help_text)
         self.assertIn("10 s", help_text)
         write_regions(self.world / "full", {(0, 0): (2, chunk())})
-        args = SimpleNamespace(world=self.world, java=self.root / "java",
+        args = SimpleNamespace(world=self.world, java=self.java,
                                jar=self.root / "fake.jar", xmx="4G")
         with patch.object(server, "time", wraps=time) as clock:
             clock.sleep.return_value = None
             server.generate(args, [(0, 0, 1)], {(0, 0)}, time.monotonic() + 15)
             clock.sleep.assert_called_once_with(5)
+
+    def test_windows_generate_omits_nice_and_accepts_backslash_java(self):
+        with patch.object(sys, "path", [str(TOOL.parent), *sys.path]):
+            import server
+        opts = SimpleNamespace(timeout=10.0, java=r"C:\Java\bin\java.exe")
+        with patch.object(server.os, "sep", "\\"), patch.object(server.os, "altsep", "/"), \
+                patch.object(server.shutil, "which") as which:
+            server.validate_options(opts)
+        which.assert_not_called()
+        self.assertEqual(opts.java, Path(r"C:\Java\bin\java.exe"))
+
+        class FakeProc:
+            def __init__(self):
+                import io
+                self.stdin = io.StringIO()
+                self.stdout = io.StringIO("[Server thread/INFO]: Done (0.1s)!\n")
+                self.returncode = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def poll(self):
+                return 0
+
+            def wait(self, timeout=None):
+                return 0
+
+        fake_proc = FakeProc()
+        args = SimpleNamespace(world=self.world, java=self.java,
+                               jar=self.root / "fake.jar", xmx="4G")
+        with patch.object(server.os, "name", "nt"), \
+                patch.object(server.subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x4000, create=True), \
+                patch.object(server.subprocess, "Popen", return_value=fake_proc) as popen:
+            server.generate(args, [], set(), time.monotonic() + 10)
+        cmd = popen.call_args.args[0]
+        self.assertNotIn("nice", cmd)
+        self.assertEqual(cmd[0], str(self.java.resolve()))
+        self.assertEqual(popen.call_args.kwargs["creationflags"], 0x4000)
 
     def test_existing_world_without_seed(self):
         (self.world / "world").mkdir(parents=True)
@@ -193,8 +294,8 @@ class ServerTests(unittest.TestCase):
         write_regions(self.world / "partial", {(0, 0): (2, chunk())})
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
-        (bin_dir / "fake-java").symlink_to(self.root / "java")
-        env = {"PATH": str(bin_dir) + os.pathsep + os.defpath}
+        write_fake_java(bin_dir, "fake-java", FAKE)
+        env = minimal_env(bin_dir)
         self.server("--accept-eula", "--java", "fake-java", env=env)
         self.assertTrue((self.world / "args").exists())
 

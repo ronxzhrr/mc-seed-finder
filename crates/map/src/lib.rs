@@ -143,9 +143,9 @@ fn free_name(base: &Path, name: &str) -> Result<String, String> {
     Ok(candidate)
 }
 
-/// Local time as `YYYYMMDD-HHMMSS` for run folder names. Uses libc to avoid a date crate.
+/// Local time as `YYYYMMDD-HHMMSS` for run folder names.
 #[cfg(unix)]
-fn run_stamp() -> Result<String, String> {
+pub fn run_stamp() -> Result<String, String> {
     // SAFETY: `tm` is a valid out-parameter; `localtime_r` returns null on failure, checked below.
     let tm = unsafe {
         let now = libc::time(std::ptr::null_mut());
@@ -155,21 +155,57 @@ fn run_stamp() -> Result<String, String> {
         }
         tm
     };
-    Ok(format!(
-        "{:04}{:02}{:02}-{:02}{:02}{:02}",
+    Ok(format_stamp(
         tm.tm_year + 1900,
         tm.tm_mon + 1,
         tm.tm_mday,
         tm.tm_hour,
         tm.tm_min,
-        tm.tm_sec
+        tm.tm_sec,
     ))
 }
 
-// shortcut: no local time off Unix, so map needs --out and tui save fails there; add localtime_s when a Windows user needs it
-#[cfg(not(unix))]
-fn run_stamp() -> Result<String, String> {
-    Err("local time needs Unix; pass --out".into())
+/// Local time as `YYYYMMDD-HHMMSS` for run folder names via Win32 `GetLocalTime`.
+#[cfg(windows)]
+pub fn run_stamp() -> Result<String, String> {
+    #[repr(C)]
+    struct SystemTime {
+        year: u16,
+        month: u16,
+        day_of_week: u16,
+        day: u16,
+        hour: u16,
+        minute: u16,
+        second: u16,
+        milliseconds: u16,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLocalTime(system_time: *mut SystemTime);
+    }
+    let mut st = std::mem::MaybeUninit::<SystemTime>::uninit();
+    // SAFETY: `GetLocalTime` initializes all fields of a valid `SYSTEMTIME` out-pointer.
+    let st = unsafe {
+        GetLocalTime(st.as_mut_ptr());
+        st.assume_init()
+    };
+    Ok(format_stamp(
+        i32::from(st.year),
+        i32::from(st.month),
+        i32::from(st.day),
+        i32::from(st.hour),
+        i32::from(st.minute),
+        i32::from(st.second),
+    ))
+}
+
+#[cfg(not(any(unix, windows)))]
+pub fn run_stamp() -> Result<String, String> {
+    Err("local time is unsupported on this platform; pass --out".into())
+}
+
+fn format_stamp(year: i32, month: i32, day: i32, hour: i32, min: i32, sec: i32) -> String {
+    format!("{year:04}{month:02}{day:02}-{hour:02}{min:02}{sec:02}")
 }
 
 #[cfg(test)]
@@ -228,5 +264,16 @@ mod tests {
             encode_ppm(2, 1, &[1, 2, 3, 4, 5, 6]),
             b"P6\n2 1\n255\n\x01\x02\x03\x04\x05\x06"
         );
+    }
+
+    #[test]
+    fn run_stamp_has_expected_layout() {
+        assert_eq!(format_stamp(2026, 2, 5, 9, 8, 7), "20260205-090807");
+        let stamp = run_stamp().unwrap();
+        let bytes = stamp.as_bytes();
+        assert_eq!(bytes.len(), 15);
+        assert_eq!(bytes[8], b'-');
+        assert!(bytes[..8].iter().all(u8::is_ascii_digit));
+        assert!(bytes[9..].iter().all(u8::is_ascii_digit));
     }
 }

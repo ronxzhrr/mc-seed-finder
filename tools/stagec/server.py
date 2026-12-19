@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 import queue
 import re
@@ -119,13 +120,27 @@ def refresh(region, pending, deadline=None):
             pending.remove(pos)
 
 
+def terminate(process):
+    if os.name == "nt":
+        # terminate() ends only the direct child: a java.cmd wrapper would leave java.exe running.
+        taskkill = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
+        try:
+            subprocess.run([str(taskkill), "/T", "/F", "/PID", str(process.pid)],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5, check=False)
+            return
+        except (OSError, subprocess.SubprocessError):
+            pass
+    process.terminate()
+
+
 def wait_for_shutdown(process):
     # A normal stop may still be writing the world after the generation deadline.
     try:
         process.wait(timeout=STOP_SECONDS)
         return
     except subprocess.TimeoutExpired:
-        process.terminate()
+        terminate(process)
     try:
         process.wait(timeout=TERMINATE_SECONDS)
     except subprocess.TimeoutExpired:
@@ -134,12 +149,17 @@ def wait_for_shutdown(process):
 
 
 def generate(args, windows, pending, deadline):
-    command = ["nice", "-n", "10", str(args.java.resolve()), f"-Xmx{args.xmx}",
+    command = [str(args.java.resolve()), f"-Xmx{args.xmx}",
                "-jar", str(args.jar.resolve()), "--nogui"]
+    popen_kwargs = {}
+    if os.name == "posix":
+        command = ["nice", "-n", "10", *command]
+    else:
+        popen_kwargs["creationflags"] = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
     region = args.world / "world" / "region"
     with subprocess.Popen(command, cwd=args.world, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                          errors="replace") as process:
+                          errors="replace", **popen_kwargs) as process:
         events = queue.Queue()
         reader = threading.Thread(target=read_output, args=(process.stdout, events), daemon=True)
         reader.start()
@@ -172,7 +192,7 @@ def generate(args, windows, pending, deadline):
             if process.poll() is None:
                 try:
                     send("stop")
-                except BrokenPipeError:
+                except OSError:
                     pass
             try:
                 wait_for_shutdown(process)
@@ -201,7 +221,8 @@ def validate_seed(seed):
 def validate_options(args):
     if not math.isfinite(args.timeout) or not 0 < args.timeout <= threading.TIMEOUT_MAX:
         raise ValueError(f"timeout must be positive and at most {threading.TIMEOUT_MAX}")
-    java = args.java if "/" in args.java else shutil.which(args.java)
+    has_sep = any(sep in args.java for sep in (os.sep, os.altsep) if sep)
+    java = args.java if has_sep else shutil.which(args.java)
     if java is None:
         raise ValueError(f"java not found: {args.java}")
     args.java = Path(java)

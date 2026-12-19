@@ -1,21 +1,22 @@
 use serde_json::{Value, json};
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const FIXTURE: &str = include_str!("../../../tests/fixtures/biome-disc/disc.tsv");
 
 fn run(command: &str, version: &str, fields: &str, args: &[&str], code: i32) -> String {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_mc-seed-finder"))
-        .args([command, "/dev/stdin"])
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    write!(
-        child.stdin.take().unwrap(),
-        r#"
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "biome-disc-{}-{}.toml",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(
+        &path,
+        format!(
+            r#"
         version = "{version}"
         biome_check = false
         area = {{ min = [0, 0], max = [0, 0] }}
@@ -24,9 +25,16 @@ fn run(command: &str, version: &str, fields: &str, args: &[&str], code: i32) -> 
         type = "biome_disc"
         {fields}
     "#
+        ),
     )
     .unwrap();
-    let output = child.wait_with_output().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mc-seed-finder"))
+        .arg(command)
+        .arg(&path)
+        .args(args)
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&path);
     assert_eq!(output.status.code(), Some(code), "{output:?}");
     if code == 0 {
         assert!(output.stderr.is_empty(), "{output:?}");

@@ -167,7 +167,7 @@ class Job:
             folder = Path(directory)
             config = folder/"condition.toml"
             config.write_text(model.spec(self.c, key), encoding="utf8")
-            with (folder/"batch.jsonl").open("w") as stream:
+            with (folder/"batch.jsonl").open("w", encoding="utf8") as stream:
                 for seed in seeds:
                     print(json.dumps(dict(seed=seed)), file=stream)
             raw = self.command([ENGINE, "search", config, "--matches"], self.c["timeout"])
@@ -230,7 +230,8 @@ class Job:
         c, r = self.c, self.c["rules"][key]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)/"selected.jsonl"
-            path.write_text(json.dumps(dict(seed=seed, ideal_score=0, matches=[hit]))+"\n")
+            path.write_text(json.dumps(dict(seed=seed, ideal_score=0, matches=[hit]))+"\n",
+                            encoding="utf8")
             args = [sys.executable, "-I", DETAIL, key, "--worlds", c["worlds"], "--matches", path,
                     "--timeout", str(c["detail_timeout"]), "--budget", str(c["detail_timeout"])]
             if key == "trial":

@@ -45,6 +45,8 @@ fn backend_flag_and_env_validation() {
     }
 
     // Missing explicit MC_GPU_BIN on pool monument-quads -> exit 2
+    let unused_out = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("mc-seed-finder-unused-{}.bin", std::process::id()));
     let out = bin()
         .env("MC_GPU_BIN", "/nonexistent/monument-quads-gpu")
         .args([
@@ -57,7 +59,7 @@ fn backend_flag_and_env_validation() {
             "--hi",
             "0..4",
             "--out",
-            "/tmp/mc-seed-finder-unused.bin",
+            unused_out.to_str().unwrap(),
         ])
         .output()
         .unwrap();
@@ -167,11 +169,9 @@ fn scalar_and_simd_cli_outputs_are_identical() {
     let _ = std::fs::remove_file(&tmp);
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn hybrid_and_gpu_pool_dispatch_matches_cpu_bytes() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("backend-hybrid-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -179,16 +179,31 @@ fn hybrid_and_gpu_pool_dispatch_matches_cpu_bytes() {
 
     // Stand-in helper that delegates to CPU mc-seed-finder so this test runs on
     // GPU-less CI runners while exercising the exact subprocess + atomic merge contract.
-    let helper = dir.join("mock-gpu-helper.sh");
     let exe = env!("CARGO_BIN_EXE_mc-seed-finder");
-    std::fs::write(
-        &helper,
-        format!("#!/bin/sh\nexec \"{exe}\" --backend scalar pool monument-quads \"$@\"\n"),
-    )
-    .unwrap();
-    let mut perms = std::fs::metadata(&helper).unwrap().permissions();
-    perms.set_mode(0o755);
-    std::fs::set_permissions(&helper, perms).unwrap();
+    #[cfg(unix)]
+    let helper = {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join("mock-gpu-helper.sh");
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\nexec \"{exe}\" --backend scalar pool monument-quads \"$@\"\n"),
+        )
+        .unwrap();
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&path, perms).unwrap();
+        path
+    };
+    #[cfg(windows)]
+    let helper = {
+        let path = dir.join("mock-gpu-helper.cmd");
+        std::fs::write(
+            &path,
+            format!("@echo off\r\n\"{exe}\" --backend scalar pool monument-quads %*\r\n"),
+        )
+        .unwrap();
+        path
+    };
 
     let cpu_out = dir.join("cpu.bin");
     let gpu_out = dir.join("gpu.bin");

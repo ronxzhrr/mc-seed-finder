@@ -9,15 +9,27 @@ cargo build --release --locked -q -p mc-seed-finder
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-cc -O3 -std=c11 -Wall -Wextra -Werror -ffp-contract=off \
-  tools/cuda/monument_cpu_check.c -lm -o "$tmp/monument_cpu_check"
+CC="${CC:-$(command -v cc || command -v gcc || command -v clang)}"
+exe_ext=""
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) exe_ext=".exe" ;;
+esac
+"$CC" -O3 -std=c11 -Wall -Wextra -Werror -ffp-contract=off \
+  tools/cuda/monument_cpu_check.c -lm -o "$tmp/monument_cpu_check${exe_ext}"
 
-python3 -I - "$tmp" <<'PY'
-import filecmp, pathlib, struct, subprocess, sys
+if command -v python3 >/dev/null 2>&1 && python3 -c "import sys" >/dev/null 2>&1; then
+    PYTHON=python3
+else
+    PYTHON=python
+fi
+
+"$PYTHON" -I - "$tmp" <<'PY'
+import filecmp, os, pathlib, struct, subprocess, sys
 
 tmp = pathlib.Path(sys.argv[1])
-rust_bin = pathlib.Path("target/release/mc-seed-finder")
-c_bin = tmp / "monument_cpu_check"
+ext = ".exe" if os.name == "nt" else ""
+rust_bin = pathlib.Path(f"target/release/mc-seed-finder{ext}")
+c_bin = tmp / f"monument_cpu_check{ext}"
 
 cases = [
     ("r160_0_512", "160", 0, 512, None),

@@ -73,9 +73,9 @@ fn trial_quads_match_brute_force() {
     let busy = fs::File::open(path.with_extension("part")).unwrap();
     busy.try_lock().unwrap();
     run(&dir, &args, 2);
+    drop(busy);
     assert!(!path.exists());
     assert_eq!(fs::read(path.with_extension("part")).unwrap(), [0xff; 8192]);
-    drop(busy);
     let summary = run(&dir, &args, 0);
     let expected: Vec<_> = (42 << 20..43 << 20)
         .filter_map(|seed| {

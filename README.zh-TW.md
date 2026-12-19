@@ -12,7 +12,7 @@
 - **地獄要塞**：十字路口群，可限定在單一生態域內（例如 `soul_sand_valley`）。
 - **已知種子探勘**：在任一點附近排名洞穴、鐵/銅礦脈、地下生態域與方解石。
 - **48-bit 種子池**：列舉結構種子基底、合併兩個池，再展開成完整世界種子。
-- **CPU 與 GPU**：純 CPU 搭配 SIMD（NEON / AVX2），或用 Metal（macOS）/ CUDA（Linux）跑神殿種子池。各模式輸出完全相同。
+- **CPU 與 GPU**：純 CPU 搭配 SIMD（NEON / AVX2），或用 Metal（macOS）/ CUDA（Linux 與 Windows）跑神殿種子池。各模式輸出完全相同。
 
 ## 搜尋器
 
@@ -76,7 +76,7 @@
 
 ## 安裝與快速開始
 
-平台：macOS 與 Linux。Windows 為實驗性，不在 v0.1.0 支援範圍內。
+平台：macOS、Linux 與 Windows（x86_64）。
 
 需要 Rust 1.91 以上。
 
@@ -86,7 +86,7 @@ cd mc-seed-finder
 cargo build --release --locked
 ```
 
-執行檔在 `target/release/mc-seed-finder`。
+執行檔在 `target/release/mc-seed-finder`（Windows 為 `target\release\mc-seed-finder.exe`）。若要在 Windows 使用選用的桌面控制面板（需安裝含 Tk 的 Python 3.10+ 並加入 `PATH`），可執行 `tools\control\build-windows.cmd` 後啟動 `target\release\SeedFinder.exe`。
 
 ```sh
 mc-seed-finder presets
@@ -107,7 +107,7 @@ cargo test --locked
 
 - 測試離線執行，使用 repo 內附的 fixture，不需要其他 repo。
 - 重新產生 fixture（選用）：把 `CUBIOMES_DIR` 和 `LOWY_ORACLE_DIR` 指向[授權與致謝](#授權與致謝)中兩個專案的本機 checkout。
-- GPU 輔助程式（選用）：`bash tools/metal/build.sh`（macOS）或 `bash tools/cuda/build.sh`（Linux，需要 `nvcc`）。
+- GPU 輔助程式（選用）：`bash tools/metal/build.sh`（macOS）、`bash tools/cuda/build.sh`（Linux，需要 `nvcc`），或 `tools\cuda\build.cmd`（Windows，需要 `nvcc`）。
 
 規則、commit 格式與相依套件政策：[`CONTRIBUTING.md`](./CONTRIBUTING.md)。
 

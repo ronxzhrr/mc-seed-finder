@@ -2,17 +2,17 @@
 
 mod app;
 mod render;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod terminal;
 
 pub use app::{App, Cell, Key, Start, parse_keys};
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub use terminal::run_terminal;
 
-/// Raw terminal mode needs termios, so only Unix runs it; `--frame` still works everywhere.
-#[cfg(not(unix))]
+/// Interactive terminal mode requires Unix or Windows; `--frame` still works everywhere.
+#[cfg(not(any(unix, windows)))]
 pub fn run_terminal(_start: Start) -> Result<(), String> {
-    Err("tui needs a Unix terminal".into())
+    Err("tui is unsupported on this platform; use --frame WxH".into())
 }
 
 /// Test mode: the frame as `h` lines of `w` characters after `keys`, each line ending in `\n`.

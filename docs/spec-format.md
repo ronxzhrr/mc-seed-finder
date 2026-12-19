@@ -26,13 +26,13 @@ Select the compute backend with `--backend <mode>` (global CLI flag) or the `MC_
 | `auto` | Pure CPU: automatically selects the fastest supported SIMD backend (NEON on `aarch64`, AVX2 on `x86_64`), falling back to scalar. |
 | `scalar` | Pure CPU: forces the portable scalar implementation (useful for bit-exact parity checks and diagnostics). |
 | `simd` | Pure CPU: explicitly requests the SIMD path (exits with code 2 if unavailable on the host CPU). |
-| `gpu` | Pure GPU offload for `pool monument-quads` using the native macOS Metal helper (`tools/metal/build.sh` -> `monument-quads-metal`) or Linux NVIDIA CUDA helper (`tools/cuda/build.sh` -> `monument-quads-cuda`). Exits with code 2 on CPU-only subcommands. |
+| `gpu` | Pure GPU offload for `pool monument-quads` using the native macOS Metal helper (`tools/metal/build.sh` -> `monument-quads-metal`) or Linux/Windows NVIDIA CUDA helper (`tools/cuda/build.sh` / `tools\cuda\build.cmd` -> `monument-quads-cuda[.exe]`). Exits with code 2 on CPU-only subcommands. |
 | `hybrid` | Concurrent CPU + GPU split for `pool monument-quads`: runs CPU Rayon on the lower slice of `--hi A..B` and the native Metal/CUDA GPU helper on the upper slice simultaneously, merging into one sorted, byte-identical `.bin` file. Exits with code 2 on CPU-only subcommands. |
 
 Optional GPU helper environment variables:
 
 - `MC_GPU_BIN`: explicit path to `monument-quads-metal` or `monument-quads-cuda` (otherwise discovered beside the `mc-seed-finder` binary, in `target/release/`, or on `PATH`).
-- `MC_GPU_SPLIT`: float in `0.0..=1.0` giving the GPU share of `--hi A..B` in `--backend hybrid` mode (defaults to `0.26` on macOS and `0.85` on Linux).
+- `MC_GPU_SPLIT`: float in `0.0..=1.0` giving the GPU share of `--hi A..B` in `--backend hybrid` mode (defaults to `0.26` on macOS and `0.85` on Linux/Windows).
 
 All backends (`auto`, `scalar`, `simd`, `gpu`, `hybrid`) produce bit-exact / byte-identical outputs. Invalid `--backend`, `MC_BACKEND`, or `MC_GPU_SPLIT` values exit with code 2.
 
@@ -88,7 +88,7 @@ mc-seed-finder tui --version 1.21.4 --seed 0      # map screen
 mc-seed-finder tui examples/quad-witch.toml       # search screen
 ```
 
-Requires a Unix terminal with truecolor support. A spec path opens the Search screen; `--version` with `--seed` opens the Map screen. Giving both is an error.
+Requires an interactive terminal with truecolor ANSI support (macOS, Linux, or Windows 10+ Terminal / ConHost). A spec path opens the Search screen; `--version` with `--seed` opens the Map screen. Giving both is an error.
 
 Map screen: each cell shows two pixels (`▀`, north on top). The last line is the status line:
 `seed S · V · 1:SC · centre X,Z · B`, where `B` is the biome at quart `(floor(X/4), 16, floor(Z/4))`.
@@ -133,7 +133,7 @@ Each `--at` produces one JSON line in input order with the original block coordi
   - File format: headerless 16-byte little-endian records (`seed48: u64, score: u32, meta: u32`), sorted by `seed48`, no duplicates.
   - `score`: enclosing radius in centi-blocks, `round(radius * 100)`; lower is better. `meta` is `0`.
   - An existing `FILE` is never overwritten (exits non-zero). Ranges concatenate byte-for-byte.
-  - Atomic publication (Unix): writes `<FILE minus extension>.part`, locks it, flushes and syncs, hard-links to `FILE`, and removes the side file.
+  - Atomic publication (Unix and Windows): writes `<FILE minus extension>.part` without following symlinks/reparse points, locks it, verifies link count is 1, flushes and syncs, hard-links to `FILE`, and removes the side file.
   - Stdout: `quad-huts radius R hi A..B: N bases`.
 - `mc-seed-finder pool trial-quads --radius R --hi A..B [--out FILE]`: quad trial chambers (Java 1.21+): 34-chunk regions (544 blocks), separation 12, salt `94251327`, Java `nextInt(22)` including rejected draws. Default `out/pools/L0_trial.bin`.
 - `mc-seed-finder pool monument-quads --radius R --hi A..B [--out FILE]`: quad ocean monuments, `R` in `0..=160` blocks. Uses a `1e-9`-block tolerance on the unrounded enclosing radius. `score` = radius in centi-blocks; `meta` = tier from unrounded radius (`3` up to 128 blocks, `2` above 128 up to 160). Default `out/pools/L0_monument.bin`.
@@ -301,7 +301,7 @@ Python 3.10+ stdlib helpers under `tools/stagec/` verify candidate windows again
 - `search`: one JSON line per hit seed (`{"seed": <i64>}`). With `structure_range` and placement-only conditions, prints `{"seed": s, "sisters": "all"}`; otherwise expands to 65,536 sister world seeds.
 - `search` with `[seeds] file`: reads JSONL rows containing exactly one of `seed` (`i64`) or `seed48` (`0..2^48`). With `--matches`, attaches `"in"` carrying the extra input fields. Checkpoints fingerprint the input file with SHA-256 and refuse a modified file on resume.
 - `search --matches`: attaches `"matches"` (same objects emitted by `locate`).
-- `search --checkpoint PATH`: atomically saves progress (`temp + rename`) across waves; handles `SIGINT`/`SIGTERM` gracefully on Unix.
+- `search --checkpoint PATH`: atomically saves progress (`temp + rename`) across waves; handles `SIGINT`/`SIGTERM` on Unix and `Ctrl-C`/`Ctrl-Break`/`Close` on Windows gracefully.
 - `search --top K`: tracks the top `K` hits (lowest cluster radius, or highest fortress crossroads count) and appends `{"top": [...], "complete": true|false}`.
 - `--live`, `--top`, or `--progress SECS` emit JSONL hit/progress events to stderr (plain `search` keeps stderr empty).
 - `locate`: one JSON line per match (`condition`, coordinates, condition-specific fields, and `unverified`).

@@ -236,32 +236,11 @@ fn rank(seeds: &mut Vec<Seed>, config: &Config) -> String {
     counts
 }
 
-#[cfg(unix)]
 fn default_path() -> Result<PathBuf, String> {
-    // SAFETY: localtime_r writes into a valid tm and we check its result.
-    let tm = unsafe {
-        let now = libc::time(std::ptr::null_mut());
-        let mut tm = std::mem::zeroed::<libc::tm>();
-        if libc::localtime_r(&now, &mut tm).is_null() {
-            return Err("cannot read local time".into());
-        }
-        tm
-    };
     Ok(PathBuf::from(format!(
-        "out/{:04}{:02}{:02}-{:02}{:02}{:02}-rank/L4_godseeds.jsonl",
-        tm.tm_year + 1900,
-        tm.tm_mon + 1,
-        tm.tm_mday,
-        tm.tm_hour,
-        tm.tm_min,
-        tm.tm_sec
+        "out/{}-rank/L4_godseeds.jsonl",
+        map::run_stamp()?
     )))
-}
-
-// shortcut: no local time off Unix, so rank needs --out there; add localtime_s when a Windows user needs the default path
-#[cfg(not(unix))]
-fn default_path() -> Result<PathBuf, String> {
-    Err("local time needs Unix; pass --out".into())
 }
 
 fn write(path: &Path, seeds: &mut [Seed]) -> std::io::Result<()> {

@@ -7,6 +7,8 @@ use engine::{
 };
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+#[cfg(windows)]
+use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
 use std::{
     env,
     fs::{self, File},
@@ -157,7 +159,11 @@ fn gpu_helper_meta() -> (&'static str, &'static str) {
     {
         ("monument-quads-metal", "bash tools/metal/build.sh")
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        ("monument-quads-cuda.exe", "tools\\cuda\\build.cmd")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         ("monument-quads-cuda", "bash tools/cuda/build.sh")
     }
@@ -443,10 +449,93 @@ fn seeds(out: &mut impl Write, path: &str, mut limit: Option<u64>) -> io::Result
     Ok(())
 }
 
+#[cfg(unix)]
+fn open_part_nofollow(part: &Path) -> io::Result<File> {
+    File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(part)
+}
+
+#[cfg(unix)]
+fn part_link_count(file: &File) -> io::Result<u64> {
+    Ok(file.metadata()?.nlink())
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct FileTime {
+    low_date_time: u32,
+    high_date_time: u32,
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct ByHandleFileInformation {
+    file_attributes: u32,
+    creation_time: FileTime,
+    last_access_time: FileTime,
+    last_write_time: FileTime,
+    volume_serial_number: u32,
+    file_size_high: u32,
+    file_size_low: u32,
+    number_of_links: u32,
+    file_index_high: u32,
+    file_index_low: u32,
+}
+
+#[cfg(windows)]
+fn file_info(file: &File) -> io::Result<ByHandleFileInformation> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileInformationByHandle(
+            file: *mut std::ffi::c_void,
+            info: *mut ByHandleFileInformation,
+        ) -> i32;
+    }
+    let mut info = std::mem::MaybeUninit::<ByHandleFileInformation>::uninit();
+    // SAFETY: `file` owns a valid Win32 handle and `info` is a valid out-pointer.
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: `GetFileInformationByHandle` succeeded and initialized `info`.
+    Ok(unsafe { info.assume_init() })
+}
+
+#[cfg(windows)]
+fn open_part_nofollow(part: &Path) -> io::Result<File> {
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+
+    let file = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(part)?;
+    let info = file_info(&file)?;
+    if info.file_attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY) != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "pool side file is not a regular file",
+        ));
+    }
+    Ok(file)
+}
+
+#[cfg(windows)]
+fn part_link_count(file: &File) -> io::Result<u64> {
+    Ok(u64::from(file_info(file)?.number_of_links))
+}
+
 // Only publish a flushed, synced file. The format has no record count, so
 // a cut-off file would look complete: write a side file and link it into
 // place only after a full flush.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn atomic<T>(
     path: &Path,
     write: impl FnOnce(&mut BufWriter<&File>) -> io::Result<T>,
@@ -464,16 +553,11 @@ fn atomic<T>(
     if part == path {
         part = path.with_added_extension("part");
     }
-    let file = File::options()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(&part)?;
+    let file = open_part_nofollow(&part)?;
     file.try_lock()?;
     // A publish followed by an interruption can leave the side file linked
-    // to a completed pool. Never truncate a published or unlinked inode.
-    if file.metadata()?.nlink() != 1 || path.try_exists()? {
+    // to a completed pool. Never truncate a published or unlinked file.
+    if part_link_count(&file)? != 1 || path.try_exists()? {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
     file.set_len(0)?;
@@ -482,22 +566,25 @@ fn atomic<T>(
         writer.flush()?;
         file.sync_all()?;
         fs::hard_link(&part, path)?;
+        // Published: the link count now refuses other writers. Windows locks are
+        // mandatory, so readers of the new pool would fail while we hold it.
+        file.unlock()?;
         Ok(value)
     });
     drop(writer);
     fs::remove_file(&part)?;
+    drop(file);
     written
 }
 
-// shortcut: pool files need the no-follow open and link count check, Unix only; add Windows equivalents when a Windows user needs pools
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn atomic<T>(
     _path: &Path,
     _write: impl FnOnce(&mut BufWriter<&File>) -> io::Result<T>,
 ) -> io::Result<T> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
-        "pool publication needs Unix",
+        "pool publication is unsupported on this platform",
     ))
 }
 

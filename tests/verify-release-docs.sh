@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-# Pinned check: v0.1.0 public documentation, structure references, TOML examples,
-# macOS+Linux CI/release workflows, and privacy hygiene.
+# Pinned check: public documentation, structure references, TOML examples,
+# macOS+Linux+Windows CI/release workflows, and privacy hygiene.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-python3 -I - <<'PY'
+if command -v python3 >/dev/null 2>&1 && python3 -c "import sys" >/dev/null 2>&1; then
+    PYTHON=python3
+else
+    PYTHON=python
+fi
+
+"$PYTHON" -I - <<'PY'
+import os
 import pathlib
 import re
 import subprocess
@@ -99,7 +106,8 @@ for rel in expected_examples:
 example_files = sorted((root / "examples").glob("*.toml"))
 assert len(example_files) >= 5, f"expected >= 5 examples/*.toml, got {len(example_files)}"
 
-release_bin = root / "target/release/mc-seed-finder"
+ext = ".exe" if os.name == "nt" else ""
+release_bin = root / f"target/release/mc-seed-finder{ext}"
 if release_bin.is_file():
     base_cmd = [str(release_bin)]
 else:
@@ -116,15 +124,13 @@ for ex in example_files:
         f"{proc.stderr.strip() or proc.stdout.strip()}"
     )
 
-# 4. Validate GitHub Actions CI and Release workflows (macOS + Linux only)
+# 4. Validate GitHub Actions CI and Release workflows (macOS + Linux + Windows)
 ci_path = root / ".github/workflows/ci.yml"
 rel_path = root / ".github/workflows/release.yml"
 for wf in [ci_path, rel_path]:
     assert wf.is_file(), f"missing workflow: {wf}"
     text = wf.read_text(encoding="utf-8")
     assert "\t" not in text, f"{wf} contains tab characters"
-    assert "windows-latest" not in text.lower(), f"{wf} must not include windows-latest in v0.1.0"
-    assert "pc-windows" not in text.lower(), f"{wf} must not include Windows targets in v0.1.0"
     try:
         import yaml  # type: ignore
 
@@ -141,9 +147,11 @@ ci_text = ci_path.read_text(encoding="utf-8")
 for needle in [
     "ubuntu-latest",
     "macos-latest",
+    "windows-latest",
     "cargo fmt --check",
     "cargo clippy --locked --workspace --all-targets -- -D warnings",
     "cargo test --locked --release --workspace",
+    "tools/control/window.rs",
     "bash tests/verify-workspace-metadata.sh",
     "bash tests/verify-repo-hygiene.sh",
     "bash tests/verify-simd-backend.sh",
@@ -151,8 +159,9 @@ for needle in [
     "bash tests/verify-cuda-monument-core.sh",
     "bash tools/metal/build.sh",
     "bash tests/verify-release-docs.sh",
-    "python3 -I -m unittest discover -s tests/control",
-    "python3 -I -m unittest discover -s tests/stagec",
+    "bash tests/verify-windows-support.sh",
+    "python -I -m unittest discover -s tests/control",
+    "python -I -m unittest discover -s tests/stagec",
 ]:
     assert needle in ci_text, f"{ci_path} missing {needle!r}"
 
@@ -167,6 +176,10 @@ for needle in [
     "linux-arm64",
     "ubuntu-24.04-arm",
     "aarch64-unknown-linux-gnu",
+    "windows-x86_64",
+    "windows-latest",
+    "x86_64-pc-windows-msvc",
+    ".zip",
     "THIRD_PARTY_NOTICES.md",
     "SHA256SUMS.txt",
     "softprops/action-gh-release@v2",

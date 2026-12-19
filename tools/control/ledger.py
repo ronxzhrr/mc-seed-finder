@@ -48,11 +48,16 @@ def locked(folder):
         if os.name == "posix":
             import fcntl
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield
         else:
             import msvcrt
             lock.seek(0)
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-        yield
+            try:
+                yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 class Ledger:
@@ -86,6 +91,7 @@ class Ledger:
                 if saved:
                     self.state = json.loads(saved[0])
                 with self.path.open("a+b") as self.stream:
+                    self.stream.seek(0, os.SEEK_END)
                     if self.stream.tell() < self.state["length"]:
                         raise ValueError("命中紀錄比檢查點短，請檢查檔案")
                     # A crash after flushing a hit (or mid-write) before committing

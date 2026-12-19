@@ -76,7 +76,7 @@ Rather than running one monolithic search over $2^{64}$ world seeds, deep techni
   - `score: u32` (enclosing radius in centi-blocks, `round(radius * 100)`)
   - `meta: u32` (pool-specific metadata; e.g., monument tier `2` or `3`)
 - Because the format is headerless and sorted by `seed48`, sharded `--hi A..B` ranges concatenate byte-for-byte with `cat`.
-- On Unix, writers publish atomically via a locked `.part` file (`O_NOFOLLOW`, `try_lock`, `flush`, `sync_all`, `hard_link`, unlink `.part`) so an interrupted run never leaves a truncated pool behind.
+- Writers publish atomically on Unix and Windows via a locked `.part` file (`O_NOFOLLOW` / `FILE_FLAG_OPEN_REPARSE_POINT`, `try_lock`, single-link check, `flush`, `sync_all`, `hard_link`, unlink `.part`) so an interrupted run never leaves a truncated pool behind.
 
 ### L1 — 2D Lattice Join (`L1_struct.jsonl`)
 
@@ -116,7 +116,7 @@ Rather than running one monolithic search over $2^{64}$ world seeds, deep techni
 2. **Native GPU & CPU + GPU Hybrid L0 Acceleration (`tools/metal/` & `tools/cuda/`)**:
    - Full $2^{48}$ ocean monument quad enumeration is embarrassingly parallel over 48-bit LCG states.
    - **macOS Metal (`tools/metal/monument_quads.m`)**: runs the 48-bit integer LCG prefilter on Apple Silicon / macOS Metal GPUs and verifies surviving candidates on the CPU in exact IEEE-754 `f64` via `tools/cuda/monument_core.h`. Built with system `clang` (`bash tools/metal/build.sh`).
-   - **Linux NVIDIA CUDA (`tools/cuda/monument_quads.cu`)**: shares `tools/cuda/monument_core.h` (verified on CPU via `tests/verify-cuda-monument-core.sh`) and compiles with `--fmad=false` (`bash tools/cuda/build.sh`) for exact IEEE-754 `f64` parity on T4, L4, A100, H100, and RTX GPUs.
+   - **Linux & Windows NVIDIA CUDA (`tools/cuda/monument_quads.cu`)**: shares `tools/cuda/monument_core.h` (verified on CPU via `tests/verify-cuda-monument-core.sh`) and compiles with `--fmad=false` (`bash tools/cuda/build.sh` on Linux, `tools\cuda\build.cmd` on Windows) for exact IEEE-754 `f64` parity on T4, L4, A100, H100, and RTX GPUs.
    - `--backend gpu` delegates `pool monument-quads` to the platform GPU helper; `--backend hybrid` splits `--hi A..B` into two contiguous slices executed concurrently on CPU Rayon and the GPU helper (`MC_GPU_SPLIT`), publishing one sorted, byte-identical 16-byte `L0_monument.bin` atomically.
 3. **Desktop Control Panel (`tools/control/`)**:
    - A stdlib Python 3.10+ / Tk frontend (`panel.py`) and headless runner (`runner.py`) orchestrate the compiled `mc-seed-finder` binary over generated TOML specs, supporting weighted profiles, pruning by upper-bound score, local micro-benchmarks, and resumable ledgers.

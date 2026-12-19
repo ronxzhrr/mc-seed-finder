@@ -4,7 +4,13 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-python3 -I - <<'PY'
+if command -v python3 >/dev/null 2>&1 && python3 -c "import sys" >/dev/null 2>&1; then
+    PYTHON=python3
+else
+    PYTHON=python
+fi
+
+"$PYTHON" -I - <<'PY'
 import pathlib
 import re
 import subprocess

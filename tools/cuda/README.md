@@ -1,8 +1,8 @@
 # CUDA L0 Pool Acceleration (`tools/cuda/`)
 
-Standalone MIT-licensed NVIDIA CUDA accelerator for `mc-seed-finder pool monument-quads` on Linux, following the File-as-Contract format (headerless sorted 16-byte little-endian records: `seed48: u64, score: u32, meta: u32`).
+Standalone MIT-licensed NVIDIA CUDA accelerator for `mc-seed-finder pool monument-quads` on Linux and Windows, following the File-as-Contract format (headerless sorted 16-byte little-endian records: `seed48: u64, score: u32, meta: u32`).
 
-Outputs are **byte-for-byte identical** to `mc-seed-finder pool monument-quads` and feed directly into `mc-seed-finder pool join` on macOS or Linux.
+Outputs are **byte-for-byte identical** to `mc-seed-finder pool monument-quads` and feed directly into `mc-seed-finder pool join` on macOS, Linux, or Windows.
 
 ## Supported GPUs
 
@@ -11,7 +11,7 @@ All modern NVIDIA architectures work with the same source:
 - **L4** (`sm_89`) — cloud / workstation GPU.
 - **A100** (`sm_80`) / **H100** (`sm_90`) — datacenter GPU.
 
-## Build (Linux with NVIDIA CUDA Toolkit)
+## Build (Linux or Windows with NVIDIA CUDA Toolkit)
 
 Use the helper script to auto-detect your attached GPU architecture (`--fmad=false` preserves exact IEEE-754 `f64` parity with Rust):
 
@@ -19,7 +19,13 @@ Use the helper script to auto-detect your attached GPU architecture (`--fmad=fal
 bash tools/cuda/build.sh
 ```
 
-This builds `target/release/monument-quads-cuda` (override architecture with `CUDA_ARCH=sm_89` or output path as `$1`).
+On Windows (Command Prompt with `nvcc` on `PATH`):
+
+```bat
+tools\cuda\build.cmd
+```
+
+This builds `target/release/monument-quads-cuda` (or `target\release\monument-quads-cuda.exe` on Windows; override architecture with `CUDA_ARCH=sm_89` or output path as the first argument).
 
 ## Run via `mc-seed-finder` (Pure GPU or CPU + GPU Hybrid)
 
