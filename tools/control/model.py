@@ -175,6 +175,18 @@ def apply_recipe(c, name):
     return apply_scope(c)
 
 
+def scaled_witch_ideal(ideal_text, count, exact_volume):
+    """Rescale an oversized witch ideal (e.g. legacy 1764) when enabling exact volume."""
+    if not exact_volume or count >= 4:
+        return None
+    try:
+        current = float(ideal_text)
+    except (TypeError, ValueError):
+        return None
+    limit = 441.0 * count
+    return limit if current > limit else None
+
+
 def format_range(value):
     n = int(value)
     if n >= 1_000_000 and n % 100_000 == 0:

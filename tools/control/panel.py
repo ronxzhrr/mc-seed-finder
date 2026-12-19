@@ -45,18 +45,6 @@ OPTIONS = dict(role=model.ROLES, primary=model.NAMES, strategy={"exact":"精確 
                                                    "crimson_forest","nether_wastes","basalt_deltas")})
 
 
-def scaled_witch_ideal(ideal_text, count, exact_volume):
-    """Rescale an oversized witch ideal (e.g. legacy 1764) when enabling exact volume."""
-    if not exact_volume or count >= 4:
-        return None
-    try:
-        current = float(ideal_text)
-    except (TypeError, ValueError):
-        return None
-    limit = 441.0 * count
-    return limit if current > limit else None
-
-
 def style(root):
     s = ttk.Style(root)
     if "vista" in s.theme_names():
@@ -308,7 +296,7 @@ class Panel:
                 count=int(v["count"].get())
             except ValueError:
                 return
-            scaled=scaled_witch_ideal(v["ideal"].get(),count,v["exact_volume"].get())
+            scaled=model.scaled_witch_ideal(v["ideal"].get(),count,v["exact_volume"].get())
             if scaled is not None:
                 v["ideal"].set(scaled)
         self.sync_controls()

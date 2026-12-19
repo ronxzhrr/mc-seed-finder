@@ -68,12 +68,11 @@ class Native(unittest.TestCase):
         self.assertNotIn('Command::new("pythonw.exe")', win_rs)
 
     def test_witch_exact_volume_ideal_rescale_helper(self):
-        import panel
-        self.assertEqual(panel.scaled_witch_ideal("1764.0", 2, True), 882.0)
-        self.assertEqual(panel.scaled_witch_ideal("1764", 3, True), 1323.0)
-        self.assertIsNone(panel.scaled_witch_ideal("700.0", 2, True))
-        self.assertIsNone(panel.scaled_witch_ideal("1764.0", 2, False))
-        self.assertIsNone(panel.scaled_witch_ideal("not-a-number", 2, True))
+        self.assertEqual(model.scaled_witch_ideal("1764.0", 2, True), 882.0)
+        self.assertEqual(model.scaled_witch_ideal("1764", 3, True), 1323.0)
+        self.assertIsNone(model.scaled_witch_ideal("700.0", 2, True))
+        self.assertIsNone(model.scaled_witch_ideal("1764.0", 2, False))
+        self.assertIsNone(model.scaled_witch_ideal("not-a-number", 2, True))
 
     def test_rarity_scope_scaling_and_uniform_clamp(self):
         c = model.defaults()
