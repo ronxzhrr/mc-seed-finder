@@ -1115,6 +1115,8 @@ class Panel:
             if token == self.map_request:
                 # Clear the old picture so hover and click cannot read a view that is gone.
                 self.map_canvas.delete("all")
+                for child in self.map_legend.winfo_children():
+                    child.destroy()
                 self.map_photo = self.map_file = self.shown = None
                 self.map_status.config(text=text)
 
