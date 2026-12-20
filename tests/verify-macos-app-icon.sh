@@ -2,7 +2,7 @@
 # macOS only: build-macos-app.sh puts the app icon in the bundle and names it in Info.plist.
 # Uses stub python and engine files, so it checks bundle layout, not the panel itself.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(git rev-parse --show-toplevel)"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/py/bin" "$tmp/bin"
