@@ -233,7 +233,7 @@ class Job:
             path = Path(directory)/"selected.jsonl"
             path.write_text(json.dumps(dict(seed=seed, ideal_score=0, matches=[hit]))+"\n",
                             encoding="utf8")
-            args = [sys.executable, "-I", DETAIL, key, "--worlds", c["worlds"], "--matches", path,
+            args = [sys.executable, "-I", "-B", DETAIL, key, "--worlds", c["worlds"], "--matches", path,
                     "--timeout", str(c["detail_timeout"]), "--budget", str(c["detail_timeout"])]
             if key == "trial":
                 for opt in ("include_chamber_8", "include_encounter_4"):

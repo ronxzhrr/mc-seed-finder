@@ -98,7 +98,12 @@ jobs:
           mkdir -p "$stage"
           tools/control/build-macos-app.sh "$RUNNER_TEMP/python" "target/${{ matrix.target }}/release" "$stage/SeedFinder.app" "${GITHUB_REF_NAME#v}"
           ln -s /Applications "$stage/Applications"
-          hdiutil create -volname SeedFinder -srcfolder "$stage" -format UDZO -ov "dist/SeedFinder-${GITHUB_REF_NAME}-macos-arm64.dmg"
+          # hdiutil sometimes fails with "Resource busy" on hosted runners.
+          for try in 1 2 3; do
+            hdiutil create -volname SeedFinder -srcfolder "$stage" -format UDZO -ov "dist/SeedFinder-${GITHUB_REF_NAME}-macos-arm64.dmg" && break
+            [ "$try" = 3 ] && exit 1
+            sleep 5
+          done
 
       - name: Upload archive artifact
         uses: actions/upload-artifact@v4

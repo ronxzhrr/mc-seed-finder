@@ -79,7 +79,7 @@ SOFTWARE.
 
 ## macOS app bundle (`SeedFinder.app`)
 
-The macOS disk image embeds an unmodified CPython build from [python-build-standalone](https://github.com/astral-sh/python-build-standalone) (MPL-2.0 build scripts; the binaries keep their upstream licenses). Its license files ship inside the app under `Contents/Resources/python/`.
+The macOS disk image embeds an unmodified CPython build from [python-build-standalone](https://github.com/astral-sh/python-build-standalone) (MPL-2.0 build scripts; the binaries keep their upstream licenses). CPython's license ships inside the app at `Contents/Resources/python/lib/python3.*/LICENSE.txt`.
 
 | Component | License |
 |---|---|
