@@ -54,39 +54,71 @@ impl Layers {
         tree: Tree,
         view: &View,
         huts: &[[i32; 2]],
-        afk: Option<[i32; 2]>,
+        afk: &Afk,
     ) -> Result<String, String> {
         let (min, max) = view.area()?;
         let area = Area { min, max };
         let mut out = String::new();
         let mut put = |key: &str, value: Value| out.push_str(&format!(",\"{key}\":{value}"));
         if self.slime {
-            put("slime", slime_layer(seed, view, area, afk));
+            put("slime", slime_layer(seed, view, area, afk.slime));
         }
-        // Too slow (viability per monument) and too dense to read past scale 64.
-        if self.monument && view.scale > 64 {
+        // Too slow (viability per monument) and too dense to read past scale 16.
+        if self.monument && view.scale > 16 {
             put("monuments", Value::Null);
             put("monument_afk", Value::Null);
         } else if self.monument {
-            let (list, best) = monument_layer(seed, tree, area, afk);
+            let (list, best) = monument_layer(seed, tree, area, afk.monument);
             put("monuments", json!(list));
             put("monument_afk", best);
         }
         if self.hut {
+            let boxes = engine::hut_boxes(seed, huts);
             put(
                 "hut_afk",
-                engine::hut_afk(seed, huts, afk).map_or(
+                engine::hut_afk(&boxes, afk.hut).map_or(
                     Value::Null,
                     |([x, y, z], blocks)| json!({"x": x, "y": y, "z": z, "blocks": blocks}),
                 ),
             );
+            let flat: Vec<_> = boxes
+                .iter()
+                .map(|[[x0, y0, z0], [x1, y1, z1]]| [x0, y0, z0, x1, y1, z1])
+                .collect();
+            put("hut_boxes", json!(flat));
         }
         if self.fortress {
-            // Past scale 16 a 512-pixel view holds millions of pieces.
-            let pieces = (view.scale <= 16).then(|| fortress_layer(seed, area));
+            // Past scale 4 a 512-pixel view holds hundreds of thousands of pieces.
+            let pieces = (view.scale <= 4).then(|| fortress_layer(seed, area));
             put("fortress", json!(pieces));
         }
         Ok(out)
+    }
+}
+
+/// Fixed AFK point of each layer from `--afk LAYER:X,Z`; a layer without one searches its view.
+#[derive(Default)]
+pub struct Afk {
+    hut: Option<[i32; 2]>,
+    slime: Option<[i32; 2]>,
+    monument: Option<[i32; 2]>,
+}
+
+impl Afk {
+    pub fn set(&mut self, arg: &str) -> Result<(), String> {
+        let bad = || "invalid --afk: use LAYER:X,Z".to_string();
+        let (layer, point) = arg.split_once(':').ok_or_else(bad)?;
+        let (x, z) = crate::parse_pair::<i32>(point, ',').ok_or_else(bad)?;
+        let slot = match layer {
+            "hut" => &mut self.hut,
+            "slime" => &mut self.slime,
+            "monument" => &mut self.monument,
+            _ => return Err(bad()),
+        };
+        if slot.replace([x, z]).is_some() {
+            return Err(bad());
+        }
+        Ok(())
     }
 }
 

@@ -133,7 +133,7 @@ fn dense_layers_are_null_when_zoomed_out() {
     let json = run.map(
         3,
         &[
-            "--layers", "monument", "--scale", "256", "--size", "8x8", "--center", "0,0", "--out",
+            "--layers", "monument", "--scale", "64", "--size", "8x8", "--center", "0,0", "--out",
             "a.png",
         ],
     );
@@ -141,19 +141,29 @@ fn dense_layers_are_null_when_zoomed_out() {
     let json = run.map(
         3,
         &[
-            "--dimension",
-            "nether",
-            "--layers",
-            "fortress",
-            "--scale",
-            "64",
-            "--size",
-            "8x8",
-            "--out",
-            "n.png",
+            "--layers", "monument", "--scale", "16", "--size", "8x8", "--center", "0,0", "--out",
+            "a.png",
         ],
     );
-    assert!(json["fortress"].is_null());
+    assert!(json["monuments"].is_array());
+    for (scale, null) in [("16", true), ("4", false)] {
+        let json = run.map(
+            3,
+            &[
+                "--dimension",
+                "nether",
+                "--layers",
+                "fortress",
+                "--scale",
+                scale,
+                "--size",
+                "8x8",
+                "--out",
+                "n.png",
+            ],
+        );
+        assert_eq!(json["fortress"].is_null(), null, "scale {scale}");
+    }
 }
 
 // A seed whose 2x2 monument window is viable (engine monument tests), at the view below.
@@ -294,9 +304,27 @@ fn afk_flag_scores_a_fixed_point() {
     let json = run.map(
         HUT_SEED,
         &[
-            "--layers", "hut", "--afk", "439,438", "--center", "470,440", "--size", "128x128",
-            "--scale", "4", "--out", "a.png",
+            "--layers",
+            "hut,slime",
+            "--afk",
+            "hut:439,438",
+            "--center",
+            "470,440",
+            "--size",
+            "128x128",
+            "--scale",
+            "4",
+            "--out",
+            "a.png",
         ],
+    );
+    // Only the hut layer is pinned: slime still searches its view.
+    assert_ne!(
+        (
+            json["slime"]["afk"]["x"].as_i64(),
+            json["slime"]["afk"]["z"].as_i64()
+        ),
+        (Some(439), Some(438))
     );
     let afk = &json["hut_afk"];
     assert_eq!(
@@ -313,8 +341,18 @@ fn afk_flag_scores_a_fixed_point() {
     let json = run.map(
         3,
         &[
-            "--layers", "slime", "--afk", "101,-203", "--center", "0,0", "--size", "32x32",
-            "--scale", "4", "--out", "a.png",
+            "--layers",
+            "slime",
+            "--afk",
+            "slime:101,-203",
+            "--center",
+            "0,0",
+            "--size",
+            "32x32",
+            "--scale",
+            "4",
+            "--out",
+            "a.png",
         ],
     );
     let mut count = 0;
@@ -331,7 +369,14 @@ fn afk_flag_scores_a_fixed_point() {
         [Some(101), Some(-203), Some(count.into())]
     );
 
-    let mut args = vec!["--layers", "monument", "--afk", "400,400", "--out", "a.png"];
+    let mut args = vec![
+        "--layers",
+        "monument",
+        "--afk",
+        "monument:400,400",
+        "--out",
+        "a.png",
+    ];
     args.extend(MONUMENT_VIEW);
     let json = run.map(MONUMENT_SEED, &args);
     let centres = viable_centres(MONUMENT_SEED);
@@ -345,6 +390,49 @@ fn afk_flag_scores_a_fixed_point() {
         Some(columns_near(&centres, [400, 400]).into())
     );
     assert!(best["count"].as_u64().unwrap() >= 1);
+}
+
+#[test]
+fn afk_flag_needs_a_known_layer_once() {
+    let run = Run::new();
+    for bad in ["439,438", "dragon:1,2", "hut:1", "hut:a,b", "hut:1,2:3"] {
+        let err = run.fails(0, &["--layers", "hut", "--afk", bad, "--out", "a.png"]);
+        assert_eq!(err.trim(), "invalid --afk: use LAYER:X,Z", "{bad}");
+    }
+    let err = run.fails(
+        0,
+        &["--afk", "hut:1,2", "--afk", "hut:3,4", "--out", "a.png"],
+    );
+    assert_eq!(err.trim(), "invalid --afk: use LAYER:X,Z");
+    let err = run.fails(0, &["--afk"]);
+    assert_eq!(err.trim(), "invalid --afk: use LAYER:X,Z");
+}
+
+#[test]
+fn hut_boxes_cover_their_huts() {
+    let run = Run::new();
+    let json = run.map(
+        HUT_SEED,
+        &[
+            "--layers", "hut", "--center", "470,440", "--size", "128x128", "--scale", "4", "--out",
+            "a.png",
+        ],
+    );
+    let huts = points(&json["huts"]);
+    let boxes = json["hut_boxes"].as_array().unwrap();
+    assert_eq!(boxes.len(), huts.len());
+    assert_eq!(huts.len(), 4);
+    for (hut, b) in huts.iter().zip(boxes) {
+        let b: Vec<_> = b
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_i64().unwrap())
+            .collect();
+        let (dx, dz) = (b[3] - b[0] + 1, b[5] - b[2] + 1);
+        assert!([(7, 9), (9, 7)].contains(&(dx, dz)), "{b:?}");
+        assert!(b[0] <= hut[0] && hut[0] <= b[3] && b[2] <= hut[1] && hut[1] <= b[5]);
+    }
 }
 
 // @S7
@@ -361,9 +449,9 @@ fn nether_view_has_fortress_pieces() {
             "--center",
             "0,0",
             "--size",
-            "64x64",
+            "256x256",
             "--scale",
-            "16",
+            "4",
             "--ids",
             "g.bin",
             "--out",
@@ -376,14 +464,15 @@ fn nether_view_has_fortress_pieces() {
     let grid = fs::read(run.0.join("g.bin")).unwrap();
     let nether = Nether::new(0);
     let names = json["biomes"].as_object().unwrap();
-    for (j, row) in grid.chunks(64).enumerate() {
+    for (j, row) in grid.chunks(256).enumerate() {
         for (i, &id) in row.iter().enumerate() {
-            let (qx, qz) = (-512 / 4 + 4 * i as i32 + 2, -512 / 4 + 4 * j as i32 + 2);
+            // One pixel is one quart at scale 4; the view starts at block -512.
+            let (qx, qz) = (-512 / 4 + i as i32, -512 / 4 + j as i32);
             assert_eq!(names[&id.to_string()], nether.biome(qx, qz));
         }
     }
     let bytes = fs::read(run.0.join("n.ppm")).unwrap();
-    let header = "P6\n64 64\n255\n".len();
+    let header = "P6\n256 256\n255\n".len();
     for (pixel, id) in bytes[header..].as_chunks::<3>().0.iter().zip(&grid) {
         assert_eq!(pixel, &map::COLOURS[usize::from(*id)]);
     }

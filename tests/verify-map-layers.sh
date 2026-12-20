@@ -7,7 +7,7 @@ dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 target/release/mc-seed-finder map --version 1.21.4 --seed 0 --center 0,0 --size 512x512 --scale 16 \
   --layers slime,monument,hut --out "$dir/over.png" > "$dir/over.json"
-target/release/mc-seed-finder map --version 1.21.4 --seed 0 --center 0,0 --size 64x64 --scale 16 \
+target/release/mc-seed-finder map --version 1.21.4 --seed 0 --center 0,0 --size 256x256 --scale 4 \
   --dimension nether --layers fortress --out "$dir/nether.png" > "$dir/nether.json"
 python3 -I -c '
 import json, sys

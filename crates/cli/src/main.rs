@@ -284,7 +284,7 @@ fn run_map(args: &[String]) -> Result<(), String> {
     let mut no_huts = false;
     let mut layers = None;
     let mut nether = false;
-    let mut afk = None;
+    let mut afk = map_layers::Afk::default();
     let mut args = args.iter();
     // Each flag is checked as it is read, so the first bad argument wins.
     while let Some(flag) = args.next() {
@@ -353,14 +353,7 @@ fn run_map(args: &[String]) -> Result<(), String> {
                     _ => return Err("invalid --dimension: use overworld or nether".into()),
                 };
             }
-            "--afk" => {
-                afk = Some(
-                    args.next()
-                        .and_then(|v| parse_pair::<i32>(v, ','))
-                        .map(|(x, z)| [x, z])
-                        .ok_or("invalid --afk: use X,Z")?,
-                );
-            }
+            "--afk" => afk.set(args.next().ok_or("invalid --afk: use LAYER:X,Z")?)?,
             _ => return Err(format!("unexpected argument {flag:?}")),
         }
     }
@@ -421,7 +414,7 @@ fn run_map(args: &[String]) -> Result<(), String> {
         None => String::new(),
     };
     let layers = match &layers {
-        Some(layers) => layers.json(seed, tree, &view, &huts, afk)?,
+        Some(layers) => layers.json(seed, tree, &view, &huts, &afk)?,
         None => String::new(),
     };
     let mut stdout = io::stdout().lock();

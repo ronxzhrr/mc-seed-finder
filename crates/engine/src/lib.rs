@@ -700,15 +700,18 @@ pub fn huts_in(seed: i64, tree: Option<Tree>, area: Area) -> Vec<[i32; 2]> {
     huts
 }
 
-/// Best AFK spot over the 2 to 4 huts of `huts` (origins from [`huts_in`]) that can share one 128
+/// Inclusive [min, max] block box of each hut origin from [`huts_in`], aligned to its ground height.
+pub fn hut_boxes(seed: i64, huts: &[[i32; 2]]) -> Vec<[[i32; 3]; 2]> {
+    let sampler = lowy::Sampler::new(seed, lowy::Version::V1_21);
+    huts.iter()
+        .map(|&[x, z]| sampler.phase2(x, z).hut_box([x, z]))
+        .collect()
+}
+
+/// Best AFK spot over the 2 to 4 `boxes` (from [`hut_boxes`]) that can share one 128
 /// sphere: ([x, y, z], spawnable blocks). With `at` the player stands at that block column and only
 /// the height is searched. None when no two huts are within reach of each other.
-pub fn hut_afk(seed: i64, huts: &[[i32; 2]], at: Option<[i32; 2]>) -> Option<([i32; 3], u32)> {
-    let sampler = lowy::Sampler::new(seed, lowy::Version::V1_21);
-    let boxes: Vec<[[i32; 3]; 2]> = huts
-        .iter()
-        .map(|&[x, z]| sampler.phase2(x, z).hut_box([x, z]))
-        .collect();
+pub fn hut_afk(boxes: &[[[i32; 3]; 2]], at: Option<[i32; 2]>) -> Option<([i32; 3], u32)> {
     // Two boxes can share a sphere only when their nearest blocks are at most 256 apart.
     let near: Vec<Vec<bool>> = boxes
         .iter()
@@ -726,9 +729,13 @@ pub fn hut_afk(seed: i64, huts: &[[i32; 2]], at: Option<[i32; 2]>) -> Option<([i
                 .collect()
         })
         .collect();
-    // Extends `chosen` with higher indices that are near every member, visiting each group of 2 to 4.
+    // Extends `chosen` with higher indices that are near every member, visiting each group of 2 to 4
+    // that no hut can join: adding a hut never lowers the score, so subsets of those cannot win.
     fn grow(near: &[Vec<bool>], chosen: &mut Vec<usize>, visit: &mut dyn FnMut(&[usize])) {
-        if chosen.len() >= 2 {
+        let can_join = |chosen: &[usize]| {
+            (0..near.len()).any(|k| !chosen.contains(&k) && chosen.iter().all(|&j| near[j][k]))
+        };
+        if chosen.len() >= 2 && (chosen.len() == 4 || !can_join(chosen)) {
             visit(chosen);
         }
         if chosen.len() == 4 {
