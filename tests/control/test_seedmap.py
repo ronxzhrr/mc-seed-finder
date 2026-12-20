@@ -29,7 +29,20 @@ class SeedMapTest(unittest.TestCase):
         chosen = {"hut": {"hit": {"x": 120, "z": -340}},
                   "monument": {"hit": {"center": [800, 96]}},
                   "slime": {"hit": {"x": 5}}}
-        self.assertEqual(seedmap.positions(chosen), {"hut": [120, -340], "monument": [800, 96]})
+        rules = {"hut": {}, "monument": {}, "slime": {}}
+        self.assertEqual(seedmap.positions(chosen, rules), {"hut": [120, -340], "monument": [800, 96]})
+
+    def test_nether_rules_give_no_position(self):
+        chosen = {"fortress": {"hit": {"x": 10, "z": 20}},
+                  "disc": {"hit": {"center": [30, 40]}},
+                  "hut": {"hit": {"x": 120, "z": -340}}}
+        rules = {"fortress": {}, "disc": {"dimension": "nether"}, "hut": {}}
+        self.assertEqual(seedmap.positions(chosen, rules), {"hut": [120, -340]})
+
+    def test_overworld_disc_keeps_position(self):
+        chosen = {"disc": {"hit": {"center": [30, 40]}}}
+        self.assertEqual(seedmap.positions(chosen, {"disc": {"dimension": "overworld"}}),
+                         {"disc": [30, 40]})
 
     def test_old_row_has_no_markers_and_opens_at_origin(self):
         row = {"seed": 7}

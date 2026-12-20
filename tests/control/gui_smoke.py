@@ -74,6 +74,7 @@ def smoke():
         app.map_version.insert(0, "9.9.9")
         app.show_seed()
         pump(root, lambda: "unsupported" in app.map_status.cget("text"))
+        assert app.shown is None and app.map_file is None
         print("PASS native Tk: forms, benchmark, target, resume, pause, continuous, stop, seed map")
     finally:
         root.destroy()

@@ -358,7 +358,7 @@ class Job:
                                         if "counts" in v["hit"]},
                                 unverified={k:v["hit"]["unverified"] for k,v in chosen[seed].items()
                                             if v["hit"].get("unverified")},
-                                positions=seedmap.positions(chosen[seed]))
+                                positions=seedmap.positions(chosen[seed], c["rules"]))
             yield result[seed]
             if c["mode"] == "target" and score >= c["target"]:
                 break

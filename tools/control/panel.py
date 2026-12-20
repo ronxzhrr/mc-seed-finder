@@ -670,8 +670,8 @@ class Panel:
 
     def map_page(self):
         page = self.pages["種子地圖"]
-        self.map_dir = tempfile.TemporaryDirectory()
-        self.map = self.map_file = self.map_photo = self.map_drag = None
+        self.map_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.map = self.shown = self.map_file = self.map_photo = self.map_drag = None
         self.map_request = 0
         bar = ttk.Frame(page)
         bar.pack(fill="x",pady=6)
@@ -716,8 +716,21 @@ class Panel:
         sel = self.history.selection()
         if sel:
             row = self.rows[sel[0]]
-            self.open_map(row["seed"],seedmap.centre(row),seedmap.markers(row))
+            self.row_version()
+            # Select the tab first: the map is sized to the canvas, which must be visible.
             self.tabs.select(self.pages["種子地圖"])
+            self.open_map(row["seed"],seedmap.centre(row),seedmap.markers(row))
+
+    def row_version(self):
+        # A hit maps with the version of the run that found it; keep the field when that is unknown.
+        path = self.record_path and self.record_path.parent/"profile.json"
+        if path and path.is_file():
+            try:
+                version = json.loads(path.read_text(encoding="utf8"))["profile"]["version"]
+            except (OSError, ValueError, KeyError, TypeError):
+                return
+            self.map_version.delete(0,"end")
+            self.map_version.insert(0,str(version))
 
     def render_map(self):
         m = self.map
@@ -746,8 +759,11 @@ class Panel:
         except tk.TclError as exc:
             self.map_status.config(text=str(exc))
             return
+        if self.map_file:
+            Path(self.map_file).unlink(missing_ok=True)
         self.map_file = out
         c, m = self.map_canvas, self.map
+        self.shown = dict(m)
         c.delete("all")
         c.create_image(0,0,anchor="nw",image=self.map_photo)
         w, h = m["size"]
@@ -758,28 +774,33 @@ class Panel:
                 c.create_text(px+10,py,text=key,anchor="w",fill="#ff3b30")
         self.map_status.config(text=f'種子 {m["seed"]} · 1 像素 = {m["scale"]} 格')
 
+    def block_at(self,e,s):
+        # Pixel centre, so a hover or click names the block the pixel shows.
+        x, z = seedmap.to_block(e.x,e.y,s["centre"],s["size"],s["scale"])
+        half = s["scale"]//2
+        return x+half, z+half
+
     def hover_map(self,e):
-        if self.map_photo is None:
+        if self.shown is None:
             return
-        m = self.map
-        x, z = seedmap.to_block(e.x,e.y,m["centre"],m["size"],m["scale"])
+        x, z = self.block_at(e,self.shown)
         self.map_status.config(text=f"{x}, {z}")
 
     def release_map(self,e):
-        if self.map is None or self.map_drag is None:
+        if self.shown is None or self.map_drag is None:
             return
         dx, dy = e.x-self.map_drag[0], e.y-self.map_drag[1]
         self.map_drag = None
-        m = self.map
+        s = self.shown
         if abs(dx) < 3 and abs(dy) < 3:
-            x, z = seedmap.to_block(e.x,e.y,m["centre"],m["size"],m["scale"])
+            x, z = self.block_at(e,s)
             text = f"/tp @s {x} ~ {z}"
             self.root.clipboard_clear()
             self.root.clipboard_append(text)
             self.map_status.config(text="已複製 "+text)
         else:
-            cx, cz = m["centre"]
-            m["centre"] = (cx-dx*m["scale"], cz-dy*m["scale"])
+            cx, cz = s["centre"]
+            self.map["centre"] = (cx-dx*s["scale"], cz-dy*s["scale"])
             self.render_map()
 
     def zoom_map(self,steps):
@@ -1048,9 +1069,14 @@ class Panel:
             token, out = value
             if token == self.map_request:
                 self.show_map(out)
+            else:
+                Path(out).unlink(missing_ok=True)
         elif event=="map_error":
             token, text = value
             if token == self.map_request:
+                # Clear the old picture so hover and click cannot read a view that is gone.
+                self.map_canvas.delete("all")
+                self.map_photo = self.map_file = self.shown = None
                 self.map_status.config(text=text)
 
     def tick(self):

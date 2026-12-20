@@ -1,4 +1,5 @@
 """Pure view maths for the control panel's seed map. No tkinter here."""
+import model
 
 SCALES = (4, 16, 64, 256)
 
@@ -38,9 +39,9 @@ def position(hit):
     return None if pos is None or None in pos else list(pos)
 
 
-def positions(chosen):
-    """Structure position per rule for a hit row; rules without a position are left out."""
-    found = {k: position(v["hit"]) for k, v in chosen.items()}
+def positions(chosen, rules):
+    """Structure position per rule for a hit row; Nether rules and rules without a position are left out."""
+    found = {k: position(v["hit"]) for k, v in chosen.items() if not model.is_nether_rule(k, rules[k])}
     return {k: pos for k, pos in found.items() if pos is not None}
 
 

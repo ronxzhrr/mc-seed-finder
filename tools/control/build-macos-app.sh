@@ -19,7 +19,7 @@ src=$(cd "$(dirname "$0")/../.." && pwd)
 res=$app/Contents/Resources
 mkdir -p "$app/Contents/MacOS" "$res/app/tools/control" "$res/app/tools/stagec" "$res/app/target/release"
 cp -R "$py" "$res/python"
-cp "$src"/tools/control/{panel,model,runner,ledger}.py "$res/app/tools/control/"
+cp "$src"/tools/control/{panel,model,runner,ledger,seedmap}.py "$res/app/tools/control/"
 cp "$src"/tools/stagec/*.py "$res/app/tools/stagec/"
 # panel.py looks for the engine where a repo build puts it; the GPU helper sits beside it.
 cp "$bins/mc-seed-finder" "$res/app/target/release/"
