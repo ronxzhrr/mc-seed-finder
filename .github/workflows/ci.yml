@@ -81,6 +81,11 @@ jobs:
         shell: bash
         run: bash tools/metal/build.sh
 
+      - name: Verify macOS app bundle carries the app icon
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash tests/verify-macos-app-icon.sh
+
       - name: Verify release docs, examples, and workflows
         shell: bash
         run: bash tests/verify-release-docs.sh

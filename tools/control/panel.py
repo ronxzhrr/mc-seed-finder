@@ -930,5 +930,8 @@ class Panel:
 
 if __name__ == "__main__":
     window = tk.Tk()
+    icon = Path(__file__).resolve().parents[2] / "assets" / "logo" / "icon-256.png"
+    if icon.is_file():  # title bar, taskbar and Dock icon; missing only in odd checkouts
+        window.iconphoto(True, tk.PhotoImage(file=str(icon)))
     Panel(window)
     window.mainloop()
