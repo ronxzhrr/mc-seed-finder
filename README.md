@@ -88,6 +88,8 @@ cargo build --release --locked
 
 The binary is `target/release/mc-seed-finder` (or `target\release\mc-seed-finder.exe` on Windows). For the optional desktop control panel on Windows (Python 3.10+ with Tk on `PATH`), run `tools\control\build-windows.cmd` and start `target\release\SeedFinder.exe`.
 
+On Apple silicon Macs the desktop control panel also ships as `SeedFinder-<version>-macos-arm64.dmg` on the [Releases](https://github.com/ronxzhrr/mc-seed-finder/releases) page. It needs no Python or Rust. Drag `SeedFinder.app` to Applications. The app is not notarized, so macOS blocks it until you run `xattr -dr com.apple.quarantine /Applications/SeedFinder.app` once. Results go to `~/SeedFinder`. To build the app yourself: `cargo build --release --locked`, `bash tools/metal/build.sh` (GPU helper), then `tools/control/build-macos-app.sh <python-build-standalone dir> target/release SeedFinder.app`.
+
 ```sh
 mc-seed-finder presets
 mc-seed-finder search --preset quad-witch --matches --top 5

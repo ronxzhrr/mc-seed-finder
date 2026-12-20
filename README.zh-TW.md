@@ -88,6 +88,8 @@ cargo build --release --locked
 
 執行檔在 `target/release/mc-seed-finder`（Windows 為 `target\release\mc-seed-finder.exe`）。若要在 Windows 使用選用的桌面控制面板（需安裝含 Tk 的 Python 3.10+ 並加入 `PATH`），可執行 `tools\control\build-windows.cmd` 後啟動 `target\release\SeedFinder.exe`。
 
+Apple silicon Mac 可從 [Releases](https://github.com/ronxzhrr/mc-seed-finder/releases) 頁面下載 `SeedFinder-<版本>-macos-arm64.dmg`，桌面控制面板不需 Python 或 Rust。把 `SeedFinder.app` 拖進「應用程式」。App 未經 Apple 公證，macOS 會擋下，請先執行一次 `xattr -dr com.apple.quarantine /Applications/SeedFinder.app`。結果寫到 `~/SeedFinder`。自行建置：`cargo build --release --locked`、`bash tools/metal/build.sh`（GPU 輔助程式），再執行 `tools/control/build-macos-app.sh <python-build-standalone 目錄> target/release SeedFinder.app`。
+
 ```sh
 mc-seed-finder presets
 mc-seed-finder search --preset quad-witch --matches --top 5

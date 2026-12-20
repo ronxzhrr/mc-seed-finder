@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **macOS app (`SeedFinder.app` in a `.dmg`)**: The desktop control panel ships with its own Python, Tk and engine, so Apple silicon users need no Python or Rust; results go to `~/SeedFinder`. Built by `tools/control/build-macos-app.sh` and attached to each GitHub Release with its checksum. Ad-hoc signed, not notarized.
+
 - **Windows Stage C tests**: tally error tests build expected paths with `Path`, matching the backslash paths printed on Windows.
 
 - **Windows control panel timing**: filter cost uses `time.perf_counter()`, so fast filters no longer measure 0 ms on Windows and the adaptive order stays right; the checkpoint test closes its SQLite connection.

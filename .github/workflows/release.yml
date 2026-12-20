@@ -83,11 +83,35 @@ jobs:
           fi
           rm -rf "dist/${pkg}"
 
+      - name: Build macOS app disk image
+        if: matrix.name == 'macos-arm64'
+        shell: bash
+        env:
+          PBS_URL: https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz
+          PBS_SHA256: 31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c
+        run: |
+          set -euo pipefail
+          curl -fsSL --proto '=https' -o "$RUNNER_TEMP/python.tar.gz" "$PBS_URL"
+          echo "$PBS_SHA256  $RUNNER_TEMP/python.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/python.tar.gz" -C "$RUNNER_TEMP"
+          stage="$RUNNER_TEMP/dmg"
+          mkdir -p "$stage"
+          tools/control/build-macos-app.sh "$RUNNER_TEMP/python" "target/${{ matrix.target }}/release" "$stage/SeedFinder.app" "${GITHUB_REF_NAME#v}"
+          ln -s /Applications "$stage/Applications"
+          # hdiutil sometimes fails with "Resource busy" on hosted runners.
+          for try in 1 2 3; do
+            hdiutil create -volname SeedFinder -srcfolder "$stage" -format UDZO -ov "dist/SeedFinder-${GITHUB_REF_NAME}-macos-arm64.dmg" && break
+            [ "$try" = 3 ] && exit 1
+            sleep 5
+          done
+
       - name: Upload archive artifact
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.name }}
-          path: dist/mc-seed-finder-*
+          path: |
+            dist/mc-seed-finder-*
+            dist/SeedFinder-*.dmg
 
   release:
     name: Publish GitHub Release
@@ -106,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          sha256sum *.tar.gz *.zip *.dmg > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create GitHub Release
@@ -116,4 +140,5 @@ jobs:
           files: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.dmg
             dist/SHA256SUMS.txt
