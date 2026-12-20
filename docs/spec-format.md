@@ -69,9 +69,9 @@ Flags, all optional except `--version` and `--seed`:
 | `--out PATH` | `out/<YYYYMMDD-HHMMSS>-map-<seed>/map.png` | `.png` (8-bit RGB) or `.ppm` (P6); parent folders are created |
 | `--ids PATH` | none | Also write raw biome ids: w*h bytes, one u8 per pixel, row 0 north. Stdout JSON then adds "biomes": {"<id>": "<name>"} for ids in the grid |
 | `--no-huts` | off | Leave the hut markers out of the image; stdout huts is unchanged |
-| `--layers LIST` | none | Comma list of `hut`, `slime`, `monument`, `fortress`; adds the stdout keys below. The image is unchanged. `slime.chunks` and `fortress` are `null` above scale 16; `monuments` and `monument_afk` are `null` above scale 64 |
+| `--layers LIST` | none | Comma list of `hut`, `slime`, `monument`, `fortress`; adds the stdout keys below. The image is unchanged. `slime.chunks` is `null` above scale 16, `monuments` and `monument_afk` above scale 16, `fortress` above scale 4 |
 | `--dimension D` | `overworld` | `overworld` or `nether`. Nether colours the image from Nether biomes (`--ids` names them) and has no huts; it allows only the `fortress` layer |
-| `--afk X,Z` | searched | Score the slime, monument and hut AFK results at this block column instead of searching |
+| `--afk LAYER:X,Z` | searched | Score one layer's AFK result (`LAYER` is `hut`, `slime` or `monument`) at this block column instead of searching; repeat for several layers, each once. Layers without one keep searching |
 
 Each pixel shows the biome at its quart. Swamp huts that pass the swamp check and lie in the view get a black 3x3 marker (unless `--no-huts`). Row 0 is north.
 
@@ -81,9 +81,9 @@ With `--layers`, these keys follow (after `biomes` when `--ids` is set), only fo
 
 | Layer | Key | Value |
 | :--- | :--- | :--- |
-| `slime` | `slime` | `{"chunks": [[cx,cz],...] or null, "afk": {"x","z","count"}}`. `chunks` lists every slime chunk touching the view, `null` at scale 64 or 256. `afk` is `best_cluster` over the view centre with radius `min(w,h)/2 * scale` (at least 6); `count` is slime chunks whose centre is within 128 blocks. With `--afk` the point is scored as given |
+| `slime` | `slime` | `{"chunks": [[cx,cz],...] or null, "afk": {"x","z","count"}}`. `chunks` lists every slime chunk touching the view, `null` at scale 64 or 256. `afk` is `best_cluster` over the view centre with radius `min(w,h)/2 * scale` (at least 6); `count` is slime chunks whose centre is within 128 blocks. With `--afk slime:X,Z` the point is scored as given |
 | `monument` | `monuments`, `monument_afk` | `monuments`: viable monument centres whose 58x58 footprint (centre -29..+28) touches the view. `monument_afk`: `{"x","z","area","count"}` or `null` with none in view. `area` is footprint columns within 128 blocks of the point (max 13456 for four, 3364 for one; the 24 sphere is ignored); the search takes monuments within 128 blocks of the view; `count` is the monuments that contribute |
-| `hut` | `hut_afk` | `{"x","y","z","blocks"}` or `null`: the best spawnable-block count over every 2 to 4 huts in view that can share a 128 sphere (hut height from the terrain sampler). With `--afk` only the height is searched |
+| `hut` | `hut_afk`, `hut_boxes` | `hut_afk`: `{"x","y","z","blocks"}` or `null`: the best spawnable-block count over every 2 to 4 huts in view that can share a 128 sphere (hut height from the terrain sampler). With `--afk hut:X,Z` only the height is searched. `hut_boxes`: `[[x0,y0,z0,x1,y1,z1],...]`, one per entry of `huts` in the same order, the inclusive hut box (7x9 or 9x7 in x and z, whichever way the hut faces) from the same terrain sampler |
 | `fortress` | `fortress` | `[{"kind","group","box":[x0,y0,z0,x1,y1,z1]},...]`: pieces touching the view, `kind` in snake case, `group` one of `crossroads` (start, crossing), `bridge` (bridge, stairs, entrance, room), `spawner` (throne), `wart` (wart_room), `corridor` (the rest); end pieces are left out |
 
 Errors: one line on stderr, exit 2, checked in command-line order (first bad argument wins):
@@ -94,7 +94,7 @@ Errors: one line on stderr, exit 2, checked in command-line order (first bad arg
 - `invalid --out: use .png or .ppm`
 - `invalid --center: use X,Z`
 - `invalid --center: view leaves the block range`
-- `unknown layer "<name>"`, `invalid --dimension: use overworld or nether`, `invalid --afk: use X,Z`
+- `unknown layer "<name>"`, `invalid --dimension: use overworld or nether`, `invalid --afk: use LAYER:X,Z` (also a repeated layer)
 - `layer <name> is overworld only` (`slime`, `monument`, `hut` with `--dimension nether`), `layer fortress is nether only`
 
 ## `tui`
