@@ -408,11 +408,14 @@ def fast(c):
 
 
 def join_radius(c):
-    """Regions for pool join, kept inside both rule extents (a quad spans 2 regions)."""
+    """Regions for pool join. Join windows sit around region (0, 0), so keep them
+    inside both rule areas, origin offset included (a quad spans 2 regions)."""
     regions = c["join_regions"] or JOIN_REGIONS[c["scope_tier"]]
-    room = min(min(c["rules"][k].get("extent", 1024), c["rules"][k].get("extent_z") or 10**9)
-               for k in ("witch", "monument")) // 512 - 2
-    return max(0, min(regions, room))
+    def room(r):
+        ex = r.get("extent", 1024)
+        ez = r.get("extent_z") or ex
+        return min(ex-abs(r["origin_x"]), ez-abs(r["origin_z"])) // 512 - 2
+    return max(0, min(regions, *(room(c["rules"][k]) for k in ("witch", "monument"))))
 
 
 def window(w):

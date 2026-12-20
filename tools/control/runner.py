@@ -126,7 +126,10 @@ class Job:
                 def pump():
                     for line in proc.stderr:
                         errors.write(line)
-                        on_line(line.decode(errors="replace").strip())
+                        try:
+                            on_line(line.decode(errors="replace").strip())
+                        except Exception:  # a bad log line must not stop draining the pipe
+                            pass
                 reader = threading.Thread(target=pump, daemon=True)
                 reader.start()
             try:
@@ -190,7 +193,17 @@ class Job:
                 raw = self.command(args+["--live", "--progress", "2"], limit, on_line)
             else:
                 raw = self.command(args, limit)
-        return [json.loads(line)["seed"] for line in raw.splitlines() if line.strip()]
+        seeds = []
+        for line in raw.splitlines():
+            if line.strip():
+                row = json.loads(line)
+                # Without biome checks a seed48 row prints once for all 65536 sisters.
+                # shortcut: expands every sister into L3, slow when quad rules skip biomes; carry seed48 rows into L3 if that matters.
+                if row.get("sisters") == "all":
+                    seeds.extend((u << 48) | row["seed"] for u in range(65536))
+                else:
+                    seeds.append(row["seed"])
+        return seeds
 
     def probe(self, key, seeds):
         if seeds and self.c["rules"][key]["role"] == "required":
@@ -413,6 +426,8 @@ class Job:
                 if model.fast(c):
                     import pipeline
                     self.reason = pipeline.Pipeline(self, log).run()
+                    log.save()
+                    self.notify("progress", dict(state))
                 while not model.fast(c):
                     self.boundary()
                     rows = list(islice(inputs, c["batch"]))

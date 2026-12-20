@@ -58,6 +58,8 @@ class Dispatch(unittest.TestCase):
         c["join_regions"] = 0
         c["rules"]["monument"].update(extent=4096, extent_z=0)
         self.assertEqual(model.join_radius(c), 6)  # 4096 // 512 - 2
+        c["rules"]["monument"].update(origin_x=-2048)
+        self.assertEqual(model.join_radius(c), 2)  # windows around 0 stay inside [-6144, 2048]
 
 
 class Families(unittest.TestCase):
@@ -70,6 +72,41 @@ class Families(unittest.TestCase):
     def test_priority_puts_tier3_then_tighter_pairs_first(self):
         loose, tight, tier3 = family(1, 1, 1, 9000, 9000), family(2, 2, 1, 100, 100), family(3, 3, 1, 9999, 9999, 3)
         self.assertEqual(sorted([loose, tight, tier3], key=pipeline.priority), [tier3, tight, loose])
+
+
+class Files(unittest.TestCase):
+    def pipe(self, tmp, c=None):
+        c = c or dict(hunt(), output=tmp)
+        log = type("Log", (), dict(folder=Path(tmp), state=dict(checked=0)))()
+        return pipeline.Pipeline(runner.Job(c), log)
+
+    def test_torn_survivor_line_is_ignored_then_cut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self.pipe(tmp)
+            p.l2_path.write_bytes(b'{"seed":1}\n{"seed":2}\n{"se')
+            self.assertEqual(p.survivors(), [1, 2])
+            p.job.screen = lambda *a, **k: [3]
+            p.translation = lambda fam, r: dict(seed48=7, a_window=[0, 0], b_window=[0, 1])
+            p.l2([family(1, 1, 1)])
+            self.assertEqual(p.l2_path.read_bytes(), b'{"seed":1}\n{"seed":2}\n{"seed": 3}\n')
+            self.assertEqual(p.survivors(), [1, 2, 3])
+
+    def test_tier3_hunt_keeps_only_tier3_families(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = dict(hunt(), output=tmp)
+            c["rules"]["monument"]["tier"] = 3
+            p = self.pipe(tmp, c)
+            p.l0 = lambda chunk: (Path("w.bin"), Path("m.bin"))
+            (Path(tmp)/f"l1_chunk_00_r{p.radius}.jsonl").write_text(
+                "".join(json.dumps(f)+"\n" for f in (family(1, 1, 1), family(2, 2, 1, b_meta=3))))
+            self.assertEqual([f["a"] for f in p.l1(0)], [2])
+
+    def test_sisters_all_rows_expand_to_every_world_seed(self):
+        job = runner.Job(hunt())
+        job.command = lambda args, timeout: b'{"seed":5,"sisters":"all"}\n{"seed":9}\n'
+        seeds = job.screen(["witch"], [dict(seed48=5)])
+        self.assertEqual(len(seeds), 65537)
+        self.assertEqual((seeds[0], seeds[1], seeds[-1]), (5, (1 << 48) | 5, 9))
 
 
 class Specs(unittest.TestCase):

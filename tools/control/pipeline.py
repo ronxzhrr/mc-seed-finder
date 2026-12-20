@@ -80,13 +80,9 @@ class Pipeline:
         return self.job.command([runner.ENGINE, *args], timeout)
 
     def build(self, path, args):
-        """Write a pool or join file once; a crash leaves only a .part file behind."""
-        if path.is_file():
-            return path
-        part = path.with_name(path.name+".part")
-        part.unlink(missing_ok=True)
-        self.engine([*args, "--out", str(part)])
-        os.replace(part, path)
+        """Write a pool or join file once. The engine publishes --out atomically."""
+        if not path.is_file():
+            self.engine([*args, "--out", str(path)])
         return path
 
     def l0(self, chunk):
@@ -102,12 +98,6 @@ class Pipeline:
         monument = self.build(self.pools/f"monument_r{r}"/f"chunk_{chunk:02d}.bin",
                               ["--backend", mode, "pool", "monument-quads", "--radius", str(r),
                                "--hi", f"{lo}..{lo+CHUNK_HI}"])
-        if self.monument["tier"] == 3:
-            data = monument.read_bytes()
-            kept = b"".join(data[i:i+16] for i in range(0, len(data), 16)
-                            if int.from_bytes(data[i+12:i+16], "little") >= 3)
-            monument = self.run_dir/f"monument_tier3_{chunk:02d}.bin"
-            monument.write_bytes(kept)
         return witch, monument
 
     def l1(self, chunk):
@@ -117,7 +107,9 @@ class Pipeline:
                             ["pool", "join", "--a", str(witch), "--ra", str(self.radius),
                              "--b", str(monument), "--rb", str(self.radius)])
         lines = joined.read_text(encoding="utf8").splitlines()
-        return sorted((json.loads(line) for line in lines if line.strip()), key=priority)
+        tier = self.monument["tier"]
+        return sorted((f for f in map(json.loads, filter(str.strip, lines)) if f["b_meta"] >= tier),
+                      key=priority)
 
     def translation(self, family, r):
         """The r-th seed48 of one family, from pool seeds."""
@@ -141,7 +133,7 @@ class Pipeline:
         for r, i in picked:
             row = self.translation(families[i], r)
             groups.setdefault((tuple(row["a_window"]), tuple(row["b_window"])), []).append(row["seed48"])
-        start = time.monotonic()
+        start, checked = time.monotonic(), 0
         for n, ((a, b), seeds) in enumerate(groups.items(), 1):
             name = f"{a[0]},{a[1]}|{b[0]},{b[1]}"
             if name in self.state["done"]:
@@ -151,13 +143,18 @@ class Pipeline:
                                    areas=dict(witch=model.window(a), monument=model.window(b)),
                                    timeout=self.c["timeout"]*len(seeds))
             if hits:
-                with self.l2_path.open("a", encoding="utf8") as stream:
-                    stream.writelines(json.dumps(dict(seed=s))+"\n" for s in hits)
+                with self.l2_path.open("a+b") as stream:
+                    # A crash mid-append leaves a torn last line; drop it, its group reruns.
+                    stream.seek(0)
+                    keep = stream.read().rfind(b"\n")+1
+                    stream.truncate(keep)
+                    stream.writelines((json.dumps(dict(seed=s))+"\n").encode() for s in hits)
                     stream.flush()
                     os.fsync(stream.fileno())
             self.state["done"].append(name)
             self.save()
-            rate = n*65536*len(seeds)/max(.001, time.monotonic()-start)
+            checked += 65536*len(seeds)
+            rate = checked/max(.001, time.monotonic()-start)
             self.stage("L2", f"L2 單視窗展開 {n}/{len(groups)} 組 · {rate:,.0f} seeds/s", n/len(groups))
         self.state.update(pos=list(after) if after else [max(f["seeds"] for f in families), 0], done=[])
         self.save()
@@ -167,8 +164,9 @@ class Pipeline:
         if not self.l2_path.is_file():
             return []
         seen, order = set(), []
-        for line in self.l2_path.read_text(encoding="utf8").splitlines():
-            if line.endswith("}"):
+        # The last piece is empty or a torn line from a crash; never parse it.
+        for line in self.l2_path.read_bytes().split(b"\n")[:-1]:
+            if line.strip():
                 seed = json.loads(line)["seed"]
                 if seed not in seen:
                     seen.add(seed)
@@ -190,7 +188,7 @@ class Pipeline:
                     event = json.loads(line)
                 except ValueError:
                     return
-                if event.get("event") == "progress":
+                if isinstance(event, dict) and event.get("event") == "progress":
                     self.stage("L3", f"L3 短路精篩 {event.get('checked', 0)}/{size} · "
                                f"命中 {event.get('hits', 0)}", event.get("checked", 0)/size)
             passed = set(job.screen(keys, [dict(seed=s) for s in wave], timeout=self.c["timeout"]*len(wave),
