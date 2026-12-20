@@ -63,7 +63,11 @@ impl Layers {
         if self.slime {
             put("slime", slime_layer(seed, view, area, afk));
         }
-        if self.monument {
+        // Too slow (viability per monument) and too dense to read past scale 64.
+        if self.monument && view.scale > 64 {
+            put("monuments", Value::Null);
+            put("monument_afk", Value::Null);
+        } else if self.monument {
             let (list, best) = monument_layer(seed, tree, area, afk);
             put("monuments", json!(list));
             put("monument_afk", best);
@@ -78,7 +82,9 @@ impl Layers {
             );
         }
         if self.fortress {
-            put("fortress", json!(fortress_layer(seed, area)));
+            // Past scale 16 a 512-pixel view holds millions of pieces.
+            let pieces = (view.scale <= 16).then(|| fortress_layer(seed, area));
+            put("fortress", json!(pieces));
         }
         Ok(out)
     }

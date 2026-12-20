@@ -127,6 +127,35 @@ fn slime_chunks_are_null_when_zoomed_out() {
     );
 }
 
+#[test]
+fn dense_layers_are_null_when_zoomed_out() {
+    let run = Run::new();
+    let json = run.map(
+        3,
+        &[
+            "--layers", "monument", "--scale", "256", "--size", "8x8", "--center", "0,0", "--out",
+            "a.png",
+        ],
+    );
+    assert!(json["monuments"].is_null() && json["monument_afk"].is_null());
+    let json = run.map(
+        3,
+        &[
+            "--dimension",
+            "nether",
+            "--layers",
+            "fortress",
+            "--scale",
+            "64",
+            "--size",
+            "8x8",
+            "--out",
+            "n.png",
+        ],
+    );
+    assert!(json["fortress"].is_null());
+}
+
 // A seed whose 2x2 monument window is viable (engine monument tests), at the view below.
 const MONUMENT_SEED: i64 = 139_354_573_855_024 | (141_i64 << 48);
 const MONUMENT_VIEW: [&str; 6] = ["--center", "480,470", "--size", "128x128", "--scale", "4"];

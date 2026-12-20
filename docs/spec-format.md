@@ -69,7 +69,7 @@ Flags, all optional except `--version` and `--seed`:
 | `--out PATH` | `out/<YYYYMMDD-HHMMSS>-map-<seed>/map.png` | `.png` (8-bit RGB) or `.ppm` (P6); parent folders are created |
 | `--ids PATH` | none | Also write raw biome ids: w*h bytes, one u8 per pixel, row 0 north. Stdout JSON then adds "biomes": {"<id>": "<name>"} for ids in the grid |
 | `--no-huts` | off | Leave the hut markers out of the image; stdout huts is unchanged |
-| `--layers LIST` | none | Comma list of `hut`, `slime`, `monument`, `fortress`; adds the stdout keys below. The image is unchanged |
+| `--layers LIST` | none | Comma list of `hut`, `slime`, `monument`, `fortress`; adds the stdout keys below. The image is unchanged. `slime.chunks` and `fortress` are `null` above scale 16; `monuments` and `monument_afk` are `null` above scale 64 |
 | `--dimension D` | `overworld` | `overworld` or `nether`. Nether colours the image from Nether biomes (`--ids` names them) and has no huts; it allows only the `fortress` layer |
 | `--afk X,Z` | searched | Score the slime, monument and hut AFK results at this block column instead of searching |
 
