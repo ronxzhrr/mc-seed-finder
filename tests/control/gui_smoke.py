@@ -116,12 +116,44 @@ def smoke():
         assert app.map_request == requests, "layer toggle must not re-render"
         app.layer_vars["slime"].set(True)
         app.apply_layers()
+        # The wheel moves one scale step and keeps the block under the cursor, within one pixel.
+        at = (100, 80)
+        before = panel.seedmap.to_block(*at, app.shown["centre"], app.shown["size"], 16)
+        app.zoom_map(-1, at)
+        pump(root, lambda: app.shown["scale"] == 8)
+        after = panel.seedmap.to_block(*at, app.shown["centre"], app.shown["size"], 8)
+        assert all(0 <= b-a < 8 for a, b in zip(after, before)), (before, after)
         app.zoom_map(1)
+        pump(root, lambda: app.shown["scale"] == 16)
+        app.zoom_map(2)
         pump(root, lambda: app.shown["scale"] == 64)
         assert "放大才看得到史萊姆區塊" in app.map_status.cget("text"), app.map_status.cget("text")
         assert not c.find_withtag("slime") or all(c.type(i) != "image" for i in c.find_withtag("slime"))
-        app.zoom_map(-1)
+        # Far out a hut is a fixed-size icon, not a box.
+        items = c.find_withtag("hut")
+        assert any("icon" in c.gettags(i) for i in items) and not any(c.type(i) == "rectangle" for i in items)
+        app.zoom_map(-2)
         pump(root, lambda: app.shown["scale"] == 16)
+        # A list entry recentres: a hut opens at scale 1 with its real box, an AFK point where its circle fits.
+        hut = next(i for i, e in enumerate(app.map_entries) if e[0].startswith("小屋 ·"))
+        _, x, z, scale = app.map_entries[hut]
+        assert scale == 1
+        app.jump_entry(hut)
+        pump(root, lambda: app.shown["scale"] == 1 and app.shown["centre"] == (x, z))
+        items = c.find_withtag("hut")
+        assert any(c.type(i) == "rectangle" for i in items) and not any("icon" in c.gettags(i) for i in items)
+        afk = next(i for i, e in enumerate(app.map_entries) if e[0].startswith("史萊姆 AFK"))
+        _, x, z, scale = app.map_entries[afk]
+        assert scale == panel.seedmap.fit_scale(app.shown["size"])
+        app.jump_entry(afk)
+        pump(root, lambda: app.shown["scale"] == scale and app.shown["centre"] == (x, z))
+        # The clicked point is scored as given, not searched again around the new view.
+        assert app.map["afk"]["slime"] == (x, z) and app.shown["result"]["slime"]["afk"]["x"] == x
+        app.layer_vars["monument"].set(False)
+        app.apply_layers()
+        assert not any(e[0].startswith("神殿") for e in app.map_entries)
+        app.layer_vars["monument"].set(True)
+        app.apply_layers()
         app.map["centre"] = (-500, -700)
         app.map_dim.set("nether")
         app.switch_dimension()
@@ -140,7 +172,8 @@ def smoke():
         assert state("fortress:corridor") == {"hidden"}
         assert all(state("fortress:"+g) == {"normal"} for g in groups-{"corridor"})
         assert app.map_request == requests
-        app.zoom_map(1)
+        assert any(e[0].startswith("堡壘 ·") and e[3] == 1 for e in app.map_entries), app.map_entries
+        app.zoom_map(2)
         pump(root, lambda: app.shown["scale"] == 16)
         assert "放大才看得到地獄堡壘" in app.map_status.cget("text"), app.map_status.cget("text")
         app.map_dim.set("overworld")

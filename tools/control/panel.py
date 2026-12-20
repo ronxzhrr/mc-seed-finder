@@ -17,6 +17,9 @@ import runner
 import seedmap
 
 FORTRESS_COLOURS = dict(crossroads="#ff3b30",bridge="#ffd60a",spawner="#bf5af2",wart="#30d158",corridor="#0a84ff")
+# Corner offsets in pixels of the icon drawn for a structure too small to show its box: house, diamond, square.
+ICONS = dict(hut=((0,-6),(6,0),(6,6),(-6,6),(-6,0)),monument=((0,-7),(7,0),(0,7),(-7,0)),
+             fortress=((-6,-6),(6,-6),(6,6),(-6,6)))
 MAP_LAYERS = dict(overworld=("hut","slime","monument"),nether=("fortress",))
 FONT = "PingFang TC" if sys.platform == "darwin" else "Segoe UI" if sys.platform=="win32" else "sans-serif"
 LABELS = dict(version="Java 版本", start="起始 seed（含）", end="結束 seed（不含）",
@@ -699,11 +702,16 @@ class Panel:
         self.map_status = ttk.Label(page,text="輸入種子後按顯示，或在命中紀錄按在地圖開啟",style="Note.TLabel")
         self.map_status.pack(side="bottom",fill="x",pady=(6,0))
         # Fixed width: the legend's content must not resize the canvas beside it.
-        side = ttk.Frame(page,width=170)
+        side = ttk.Frame(page,width=290)
         side.pack_propagate(False)
         side.pack(side="right",fill="y",padx=(8,0))
         self.map_layers = ttk.Frame(side)
         self.map_layers.pack(fill="x",pady=(0,6))
+        # A click on an entry recentres the map on it (jump_entry), not just selects it.
+        self.map_list = tk.Listbox(side,height=9,exportselection=False)
+        self.map_list.pack(fill="x",pady=(0,6))
+        self.map_list.bind("<ButtonRelease-1>",lambda e:self.jump_entry(self.map_list.nearest(e.y)))
+        self.map_entries = []
         self.map_legend = ttk.Frame(side)
         self.map_legend.pack(fill="both",expand=True)
         self.layer_vars = {}
@@ -713,9 +721,9 @@ class Panel:
         c.bind("<ButtonPress-1>",lambda e:setattr(self,"map_drag",(e.x,e.y)))
         c.bind("<ButtonRelease-1>",self.release_map)
         c.bind("<Motion>",self.hover_map)
-        c.bind("<MouseWheel>",lambda e:self.zoom_map(-1 if e.delta > 0 else 1))
-        c.bind("<Button-4>",lambda e:self.zoom_map(-1))
-        c.bind("<Button-5>",lambda e:self.zoom_map(1))
+        c.bind("<MouseWheel>",lambda e:self.zoom_map(-1 if e.delta > 0 else 1,(e.x,e.y)))
+        c.bind("<Button-4>",lambda e:self.zoom_map(-1,(e.x,e.y)))
+        c.bind("<Button-5>",lambda e:self.zoom_map(1,(e.x,e.y)))
 
     def show_seed(self):
         try:
@@ -819,7 +827,7 @@ class Panel:
         self.map_file, self.map_ids_file = out, ids_file
         c, m = self.map_canvas, self.map
         self.shown = dict(m, ids=result["ids"], names=result["biomes"], huts=result["huts"],
-                          hut_boxes=result.get("hut_boxes") or [])
+                          hut_boxes=result.get("hut_boxes") or [],result=result)
         c.delete("all")
         c.create_image(0,0,anchor="nw",image=self.map_photo)
         w, h = m["size"]
@@ -831,22 +839,31 @@ class Panel:
             afk = result["slime"]["afk"]
             self.draw_afk("slime",afk["x"],afk["z"],"#ffd60a",f'{afk["count"]} 區塊',view)
         for x, z in result.get("monuments") or []:
-            c.create_rectangle(*seedmap.box_rect([x-29,0,z-29,x+28,0,z+28],*view),outline="#00bcd4",tags="monument")
+            self.draw_box("monument",[x-29,0,z-29,x+28,0,z+28],"#00bcd4",view)
         if result.get("monument_afk"):
             afk = result["monument_afk"]
             self.draw_afk("monument",afk["x"],afk["z"],"#00bcd4",f'{afk["area"]} / 13456',view,(128,))
-        for hx, hz in result["huts"]:
-            px, py = seedmap.to_pixel(hx,hz,m["centre"],m["size"],m["scale"])
-            if 0 <= px < w and 0 <= py < h:
-                c.create_rectangle(px-1,py-1,px+2,py+2,fill="black",outline="#ffffff",tags="hut")
-        for box in result.get("hut_boxes") or []:
-            c.create_rectangle(*seedmap.box_rect(box,*view),outline="#ff9500",tags="hut")
+        boxes = result.get("hut_boxes") or []
+        # A hut's own marker is as big as its icon would be: only draw it when the boxes are real boxes.
+        if not boxes or not seedmap.too_small(seedmap.box_rect(boxes[0],*view)):
+            for hx, hz in result["huts"]:
+                px, py = seedmap.to_pixel(hx,hz,m["centre"],m["size"],m["scale"])
+                if 0 <= px < w and 0 <= py < h:
+                    c.create_rectangle(px-1,py-1,px+2,py+2,fill="black",outline="#ffffff",tags="hut")
+        for box in boxes:
+            self.draw_box("hut",box,"#ff9500",view)
         if result.get("hut_afk"):
             afk = result["hut_afk"]
             self.draw_afk("hut",afk["x"],afk["z"],"#ff9500",f'{afk["blocks"]} 格',view)
-        for piece in result.get("fortress") or []:
-            c.create_rectangle(*seedmap.box_rect(piece["box"],*view),outline=FORTRESS_COLOURS[piece["group"]],
-                               tags="fortress:"+piece["group"])
+        for pieces in seedmap.fortress_groups(result.get("fortress") or []).values():
+            union = [min(p["box"][0] for p in pieces),0,min(p["box"][2] for p in pieces),
+                     max(p["box"][3] for p in pieces),0,max(p["box"][5] for p in pieces)]
+            if seedmap.too_small(seedmap.box_rect(union,*view)):
+                self.draw_box("fortress",union,FORTRESS_COLOURS["crossroads"],view)
+            else:
+                for piece in pieces:
+                    c.create_rectangle(*seedmap.box_rect(piece["box"],*view),outline=FORTRESS_COLOURS[piece["group"]],
+                                       tags="fortress:"+piece["group"])
         for key, x, z in m["markers"]:
             px, py = seedmap.to_pixel(x,z,m["centre"],m["size"],m["scale"])
             if 0 <= px < w and 0 <= py < h:
@@ -858,6 +875,17 @@ class Panel:
         text = f'種子 {m["seed"]} · 1 像素 = {m["scale"]} 格'
         hidden = seedmap.hidden_layers(result,MAP_LAYERS[m["dimension"]])
         self.map_status.config(text=text+(" · 放大才看得到"+"、".join(hidden) if hidden else ""))
+
+    def draw_box(self,tag,box,colour,view):
+        """The structure's box, or a fixed-size icon at its centre when the box is under 6 px."""
+        c = self.map_canvas
+        left, top, right, bottom = seedmap.box_rect(box,*view)
+        if not seedmap.too_small((left,top,right,bottom)):
+            c.create_rectangle(left,top,right,bottom,outline=colour,tags=tag)
+            return
+        x, y = (left+right)/2, (top+bottom)/2
+        points = [v for dx,dy in ICONS[tag] for v in (x+dx,y+dy)]
+        c.create_polygon(*points,fill=colour,outline="black",tags=(tag,"icon"))
 
     def draw_afk(self,tag,x,z,colour,label,view,radii=(128,24)):
         c = self.map_canvas
@@ -883,6 +911,13 @@ class Panel:
         # Hiding is a canvas state change: no engine run.
         for tag, var in self.layer_vars.items():
             self.map_canvas.itemconfigure(tag,state="normal" if var.get() else "hidden")
+        ticked = [tag for tag, var in self.layer_vars.items() if var.get()]
+        # Fortress icons stand for every group at once: show them while any group is ticked.
+        self.map_canvas.itemconfigure("fortress",state="normal" if any(t.startswith("fortress:") for t in ticked) else "hidden")
+        s = self.shown
+        self.map_entries = seedmap.entries(s["result"],ticked,s["dimension"],s["size"])
+        self.map_list.delete(0,"end")
+        self.map_list.insert("end",*[e[0] for e in self.map_entries])
 
     def show_legend(self):
         # Swatch colours come from the PhotoImage, so the colour table stays in the engine.
@@ -935,13 +970,29 @@ class Panel:
             self.map["centre"] = (cx-dx*s["scale"], cz-dy*s["scale"])
             self.render_map()
 
-    def zoom_map(self,steps):
+    def zoom_map(self,steps,at=None):
+        """One scale step; `at` is the canvas pixel whose block stays put, else the view centre."""
         if self.map is None:
             return
-        scale = seedmap.zoom(self.map["scale"],steps)
-        if scale != self.map["scale"]:
-            self.map["scale"] = scale
+        m = self.map
+        scale = seedmap.zoom(m["scale"],steps)
+        if scale != m["scale"]:
+            if at:
+                m["centre"] = seedmap.zoom_at(m["centre"],m["size"],m["scale"],scale,*at)
+            m["scale"] = scale
             self.render_map()
+
+    def jump_entry(self,i):
+        if self.map is None or not 0 <= i < len(self.map_entries):
+            return
+        label, x, z, scale = self.map_entries[i]
+        m = self.map
+        m["centre"], m["scale"] = (x,z), scale
+        layer = seedmap.afk_layer(label)
+        if layer:
+            # Score the clicked point itself, or the search over the new view could pick another.
+            m["afk"] = dict(m["afk"] or {}, **{layer:(x,z)})
+        self.render_map()
 
     def save_map(self):
         if self.shown is None:

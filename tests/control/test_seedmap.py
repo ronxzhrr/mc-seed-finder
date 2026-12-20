@@ -47,10 +47,77 @@ class SeedMapTest(unittest.TestCase):
         self.assertEqual(seedmap.to_pixel(100, -200, centre, size, scale), (320, 240))
 
     def test_zoom_steps_stay_in_range(self):
-        self.assertEqual(seedmap.zoom(16, -1), 4)
-        self.assertEqual(seedmap.zoom(4, -1), 4)
-        self.assertEqual(seedmap.zoom(64, 1), 256)
+        self.assertEqual(seedmap.SCALES, (1, 2, 4, 8, 16, 32, 64, 128, 256))
+        self.assertEqual(seedmap.zoom(16, -1), 8)
+        self.assertEqual(seedmap.zoom(2, -1), 1)
+        self.assertEqual(seedmap.zoom(1, -1), 1)
+        self.assertEqual(seedmap.zoom(64, 1), 128)
         self.assertEqual(seedmap.zoom(256, 1), 256)
+
+    def test_zoom_at_keeps_the_block_under_the_cursor(self):
+        size = (640, 480)
+        for centre in [(0, 0), (100, -200), (-4096, -1536), (-1013, 315)]:
+            for scale in seedmap.SCALES:
+                for new in seedmap.SCALES:
+                    for px, py in [(0, 0), (320, 240), (637, 12), (5, 479)]:
+                        before = seedmap.to_block(px, py, centre, size, scale)
+                        moved = seedmap.zoom_at(centre, size, scale, new, px, py)
+                        after = seedmap.to_block(px, py, moved, size, new)
+                        # The new origin snaps down to a multiple of the new scale: less than one pixel.
+                        self.assertTrue(all(0 <= b-a < new for a, b in zip(after, before)),
+                                        (centre, scale, new, px, py, before, after))
+
+    def test_zoom_at_the_centre_pixel_keeps_the_view_centre_block(self):
+        self.assertEqual(seedmap.zoom_at((0, 0), (640, 480), 16, 8, 320, 240), (0, 0))
+
+    def test_too_small_boxes_become_icons(self):
+        self.assertTrue(seedmap.too_small((10, 10, 15.9, 13)))
+        self.assertFalse(seedmap.too_small((10, 10, 16, 13)))
+        self.assertFalse(seedmap.too_small((10, 10, 12, 20)))
+        self.assertTrue(seedmap.too_small((0, 0, 4, 4), min_px=5))
+
+    def test_fit_scale_picks_the_finest_scale_that_holds_the_circle(self):
+        self.assertEqual(seedmap.fit_scale((640, 480)), 2)
+        self.assertEqual(seedmap.fit_scale((100, 100)), 4)
+        self.assertEqual(seedmap.fit_scale((10, 10)), 32)
+
+    def test_structure_entries_follow_the_ticked_layers(self):
+        out = {"huts": [[-4096, -1536]],
+               "slime": {"chunks": None, "afk": {"x": 48, "z": -752, "count": 40}},
+               "hut_afk": {"x": -4096, "y": 70, "z": -1536, "blocks": 882},
+               "monuments": [[-3848, -2408]],
+               "monument_afk": {"x": -3848, "z": -2408, "area": 3364, "count": 1}}
+        every = ("hut", "slime", "monument")
+        self.assertEqual(seedmap.entries(out, every, "overworld"),
+                         [("史萊姆 AFK · 40 區塊 · 48, -752", 48, -752, 2),
+                          ("小屋 AFK · 882 格 · -4096, 70, -1536", -4096, -1536, 2),
+                          ("小屋 · -4096, -1536", -4096, -1536, 1),
+                          ("神殿 AFK · 3364 / 13456 · -3848, -2408", -3848, -2408, 2),
+                          ("神殿 · -3848, -2408", -3848, -2408, 1)])
+        self.assertEqual([e[0] for e in seedmap.entries(out, ("monument",), "overworld")],
+                         ["神殿 AFK · 3364 / 13456 · -3848, -2408", "神殿 · -3848, -2408"])
+        self.assertEqual(seedmap.entries(out, (), "overworld"), [])
+        # Null results (zoomed out, or fewer than two huts) leave their entries out.
+        sparse = {"huts": [], "slime": {"chunks": None, "afk": {"x": 0, "z": 0, "count": 3}},
+                  "hut_afk": None, "monuments": None, "monument_afk": None}
+        self.assertEqual(seedmap.entries(sparse, every, "overworld", (100, 100)),
+                         [("史萊姆 AFK · 3 區塊 · 0, 0", 0, 0, 4)])
+
+    def test_fortress_entries_group_pieces_by_start(self):
+        piece = lambda group, start: {"kind": group, "group": group, "box": [0, 0, 0, 1, 1, 1], "start": start}
+        out = {"fortress": [piece("crossroads", [-1013, 315]), piece("bridge", [-1013, 315]),
+                            piece("crossroads", [-1013, 315]), piece("corridor", [200, 40])]}
+        self.assertEqual(seedmap.entries(out, ("fortress:bridge",), "nether"),
+                         [("堡壘 · -1013, 315 · 十字路口 2", -1013, 315, 1),
+                          ("堡壘 · 200, 40 · 十字路口 0", 200, 40, 1)])
+        self.assertEqual(seedmap.entries(out, (), "nether"), [])
+        self.assertEqual(seedmap.entries({"fortress": None}, ("fortress:bridge",), "nether"), [])
+
+    def test_afk_entries_name_their_layer(self):
+        self.assertEqual(seedmap.afk_layer("神殿 AFK · 3364 / 13456 · 1, 2"), "monument")
+        self.assertEqual(seedmap.afk_layer("小屋 AFK · 882 格 · 1, 2, 3"), "hut")
+        self.assertEqual(seedmap.afk_layer("史萊姆 AFK · 40 區塊 · 1, 2"), "slime")
+        self.assertIsNone(seedmap.afk_layer("小屋 · 1, 2"))
 
     def test_chosen_rules_give_positions(self):
         chosen = {"hut": {"hit": {"x": 120, "z": -340}},

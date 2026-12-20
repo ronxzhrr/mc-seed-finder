@@ -20,7 +20,7 @@ assert "fortress" not in over, "FAIL fortress without --layers fortress"
 nether = json.load(open(sys.argv[2]))
 assert nether["fortress"], "FAIL nether stdout has no fortress pieces"
 for piece in nether["fortress"]:
-    assert set(piece) == {"kind", "group", "box"}, "FAIL piece keys"
+    assert set(piece) == {"kind", "group", "box", "start"}, "FAIL piece keys"
     assert piece["group"] in ("crossroads", "bridge", "spawner", "wart", "corridor"), "FAIL group"
     assert len(piece["box"]) == 6, "FAIL box"
 ' "$dir/over.json" "$dir/nether.json"
