@@ -5,7 +5,9 @@
 #   bin-dir     holds mc-seed-finder and, optionally, monument-quads-metal
 set -euo pipefail
 [ $# -ge 3 ] || { echo "usage: $0 <python-dir> <bin-dir> <out.app> [version]" >&2; exit 2; }
-py=$1
+# Resolve symlinks (uv's minor-version dirs are links): cp -R would copy the link itself,
+# leaving the bundle pointing outside and breaking its signature.
+py=$(cd "$1" && pwd -P)
 bins=$2
 app=$3
 version=${4:-0.0.0}
