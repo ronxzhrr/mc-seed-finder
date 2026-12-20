@@ -2,7 +2,10 @@
 from pathlib import Path
 import json
 import queue
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -11,6 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model
 import runner
+import seedmap
 
 FONT = "PingFang TC" if sys.platform == "darwin" else "Segoe UI" if sys.platform=="win32" else "sans-serif"
 LABELS = dict(version="Java 版本", start="起始 seed（含）", end="結束 seed（不含）",
@@ -212,7 +216,7 @@ class Panel:
         self.tabs = ttk.Notebook(root)
         self.tabs.pack(fill="both",expand=True,padx=12)
         self.pages = {}
-        for title in ("結構與權重","搜尋任務","效能基準","命中紀錄"):
+        for title in ("結構與權重","搜尋任務","效能基準","命中紀錄","種子地圖"):
             page = ttk.Frame(self.tabs,padding=10)
             self.tabs.add(page,text=title)
             self.pages[title] = page
@@ -220,6 +224,7 @@ class Panel:
         self.rule_page()
         self.benchmark_page()
         self.results_page()
+        self.map_page()
         self.menu()
         self.select("hut")
         self.vars["witch"]["count"].trace_add("write",self.count_changed)
@@ -650,7 +655,8 @@ class Panel:
         bar = ttk.Frame(page)
         bar.pack(fill="x",pady=6)
         ttk.Label(bar,text="最近 500 筆",style="Title.TLabel").pack(side="left")
-        for text,action in [("讀取紀錄",self.read_history),("複製 seed",self.copy_seed),("匯出完整紀錄",self.export)]:
+        for text,action in [("讀取紀錄",self.read_history),("複製 seed",self.copy_seed),("匯出完整紀錄",self.export),
+                            ("在地圖開啟",self.open_row_map)]:
             ttk.Button(bar,text=text,command=action).pack(side="right",padx=4)
         self.history = table(page,[("命中時間",138),("世界 seed",200),("分數",78),("等級",58),
                                    ("前筆間隔",95),("同 seed 間隔",110),("間隔檢查數",98)])
@@ -660,6 +666,214 @@ class Panel:
         self.history.pack(fill="both",expand=True)
         self.history.bind("<Double-1>",lambda e:self.copy_seed())
         self.record_path = None
+        self.rows = {}
+
+    def map_page(self):
+        page = self.pages["種子地圖"]
+        self.map_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.map = self.shown = self.map_file = self.map_ids_file = self.map_photo = self.map_drag = None
+        self.map_request = 0
+        bar = ttk.Frame(page)
+        bar.pack(fill="x",pady=6)
+        ttk.Label(bar,text="種子").pack(side="left")
+        self.map_seed = ttk.Entry(bar,width=22)
+        self.map_seed.pack(side="left",padx=4)
+        ttk.Label(bar,text="版本").pack(side="left",padx=(8,0))
+        self.map_version = ttk.Entry(bar,width=10)
+        self.map_version.insert(0,self.general["version"].get())
+        self.map_version.pack(side="left",padx=4)
+        ttk.Button(bar,text="顯示",command=self.show_seed).pack(side="left",padx=4)
+        self.map_structures = tk.BooleanVar(master=self.root,value=True)
+        ttk.Checkbutton(bar,text="顯示結構",variable=self.map_structures,
+                        command=self.apply_structures).pack(side="left",padx=8)
+        ttk.Button(bar,text="存 PNG",command=self.save_map).pack(side="right",padx=4)
+        ttk.Button(bar,text="+",width=3,command=lambda:self.zoom_map(-1)).pack(side="right",padx=4)
+        ttk.Button(bar,text="−",width=3,command=lambda:self.zoom_map(1)).pack(side="right")
+        self.map_status = ttk.Label(page,text="輸入種子後按顯示，或在命中紀錄按在地圖開啟",style="Note.TLabel")
+        self.map_status.pack(side="bottom",fill="x",pady=(6,0))
+        # Fixed width: the legend's content must not resize the canvas beside it.
+        self.map_legend = ttk.Frame(page,width=170)
+        self.map_legend.pack_propagate(False)
+        self.map_legend.pack(side="right",fill="y",padx=(8,0))
+        self.map_canvas = tk.Canvas(page,background="black",highlightthickness=0,width=640,height=480)
+        self.map_canvas.pack(fill="both",expand=True)
+        c = self.map_canvas
+        c.bind("<ButtonPress-1>",lambda e:setattr(self,"map_drag",(e.x,e.y)))
+        c.bind("<ButtonRelease-1>",self.release_map)
+        c.bind("<Motion>",self.hover_map)
+        c.bind("<MouseWheel>",lambda e:self.zoom_map(-1 if e.delta > 0 else 1))
+        c.bind("<Button-4>",lambda e:self.zoom_map(-1))
+        c.bind("<Button-5>",lambda e:self.zoom_map(1))
+
+    def show_seed(self):
+        try:
+            seed = int(self.map_seed.get())
+        except ValueError:
+            self.map_status.config(text="種子必須是整數")
+            return
+        self.open_map(seed,(0,0),[])
+
+    def open_map(self,seed,centre,markers):
+        self.map_seed.delete(0,"end")
+        self.map_seed.insert(0,str(seed))
+        self.map = dict(seed=seed,version=self.map_version.get().strip(),centre=centre,scale=16,markers=markers)
+        self.shown = None
+        self.render_map()
+
+    def open_row_map(self):
+        sel = self.history.selection()
+        if sel:
+            row = self.rows[sel[0]]
+            self.row_version()
+            # Select the tab first: the map is sized to the canvas, which must be visible.
+            self.tabs.select(self.pages["種子地圖"])
+            self.open_map(row["seed"],seedmap.centre(row),seedmap.markers(row))
+
+    def row_version(self):
+        # A hit maps with the version of the run that found it; keep the field when that is unknown.
+        path = self.record_path and self.record_path.parent/"profile.json"
+        if path and path.is_file():
+            try:
+                version = json.loads(path.read_text(encoding="utf8"))["profile"]["version"]
+            except (OSError, ValueError, KeyError, TypeError):
+                return
+            self.map_version.delete(0,"end")
+            self.map_version.insert(0,str(version))
+
+    def render_map(self):
+        m = self.map
+        self.root.update_idletasks()
+        w, h = self.map_canvas.winfo_width(), self.map_canvas.winfo_height()
+        m["size"] = (w, h) if w > 1 and h > 1 else (640, 480)
+        self.map_request += 1
+        token = self.map_request
+        out = Path(self.map_dir.name)/f"map{token}.png"
+        ids = Path(self.map_dir.name)/f"ids{token}.bin"
+        args = seedmap.command(runner.ENGINE, m["version"], m["seed"], m["centre"], m["size"], m["scale"], str(out), str(ids))
+        self.map_status.config(text="繪製中…")
+        def task():
+            try:
+                proc = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
+                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                if proc.returncode:
+                    raise ValueError(proc.stderr.decode(errors="replace").strip() or str(proc.returncode))
+                result = seedmap.parse_result(proc.stdout.decode())
+                result["ids"] = ids.read_bytes()
+                self.queue.put(("map",(token,str(out),str(ids),result)))
+            except (OSError, ValueError) as exc:
+                self.queue.put(("map_error",(token,str(exc))))
+        threading.Thread(target=task,name="seed-map",daemon=True).start()
+
+    def show_map(self,out,ids_file,result):
+        try:
+            self.map_photo = tk.PhotoImage(master=self.map_canvas,file=out)
+        except tk.TclError as exc:
+            self.map_status.config(text=str(exc))
+            return
+        if self.map_file:
+            Path(self.map_file).unlink(missing_ok=True)
+        if self.map_ids_file:
+            Path(self.map_ids_file).unlink(missing_ok=True)
+        self.map_file, self.map_ids_file = out, ids_file
+        c, m = self.map_canvas, self.map
+        self.shown = dict(m, ids=result["ids"], names=result["biomes"], huts=result["huts"])
+        c.delete("all")
+        c.create_image(0,0,anchor="nw",image=self.map_photo)
+        w, h = m["size"]
+        for hx, hz in result["huts"]:
+            px, py = seedmap.to_pixel(hx,hz,m["centre"],m["size"],m["scale"])
+            if 0 <= px < w and 0 <= py < h:
+                c.create_rectangle(px-1,py-1,px+2,py+2,fill="black",outline="#ffffff",tags="structure")
+        for key, x, z in m["markers"]:
+            px, py = seedmap.to_pixel(x,z,m["centre"],m["size"],m["scale"])
+            if 0 <= px < w and 0 <= py < h:
+                c.create_oval(px-7,py-7,px+7,py+7,outline="#ff3b30",width=2,tags="structure")
+                c.create_text(px+10,py,text=key,anchor="w",fill="#ff3b30",tags="structure")
+        self.apply_structures()
+        self.show_legend()
+        self.map_status.config(text=f'種子 {m["seed"]} · 1 像素 = {m["scale"]} 格')
+
+    def show_legend(self):
+        # Swatch colours come from the PhotoImage, so the colour table stays in the engine.
+        s = self.shown
+        for child in self.map_legend.winfo_children():
+            child.destroy()
+        w = s["size"][0]
+        for name, biome_id, _ in seedmap.legend(s["ids"], s["names"]):
+            i = s["ids"].index(biome_id)
+            rgb = self.root.tk.splitlist(self.map_photo.get(i % w, i // w))
+            colour = "#%02x%02x%02x" % tuple(int(v) for v in rgb)
+            row = ttk.Frame(self.map_legend)
+            row.pack(anchor="w",fill="x")
+            tk.Label(row,background=colour,width=2).pack(side="left",padx=(0,6))
+            ttk.Label(row,text=name).pack(side="left")
+
+    def apply_structures(self):
+        # Hiding is a canvas state change: no engine run.
+        self.map_canvas.itemconfigure("structure",state="normal" if self.map_structures.get() else "hidden")
+
+    def block_at(self,e,s):
+        # Pixel centre, so a hover or click names the block the pixel shows.
+        x, z = seedmap.to_block(e.x,e.y,s["centre"],s["size"],s["scale"])
+        half = s["scale"]//2
+        return x+half, z+half
+
+    def hover_map(self,e):
+        if self.shown is None:
+            return
+        x, z = self.block_at(e,self.shown)
+        s = self.shown
+        biome = seedmap.biome_at(s["ids"], s["size"][0], e.x, e.y)
+        name = "" if biome is None else s["names"][str(biome)] + " · "
+        self.map_status.config(text=f"{name}{x}, {z}")
+
+    def release_map(self,e):
+        if self.shown is None or self.map_drag is None:
+            return
+        dx, dy = e.x-self.map_drag[0], e.y-self.map_drag[1]
+        self.map_drag = None
+        s = self.shown
+        if abs(dx) < 3 and abs(dy) < 3:
+            x, z = self.block_at(e,s)
+            text = f"/tp @s {x} ~ {z}"
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+            self.map_status.config(text="已複製 "+text)
+        else:
+            cx, cz = s["centre"]
+            self.map["centre"] = (cx-dx*s["scale"], cz-dy*s["scale"])
+            self.render_map()
+
+    def zoom_map(self,steps):
+        if self.map is None:
+            return
+        scale = seedmap.zoom(self.map["scale"],steps)
+        if scale != self.map["scale"]:
+            self.map["scale"] = scale
+            self.render_map()
+
+    def save_map(self):
+        if self.shown is None:
+            return
+        path = filedialog.asksaveasfilename(defaultextension=".png",filetypes=[("PNG 圖片","*.png")])
+        if not path:
+            return
+        if not self.map_structures.get():
+            try:
+                shutil.copyfile(self.map_file,path)
+            except OSError as exc:
+                self.error(exc)
+            return
+        # The shown PNG was drawn with --no-huts, so ticked structures need one more engine run.
+        s = self.shown
+        args = seedmap.command(runner.ENGINE, s["version"], s["seed"], s["centre"], s["size"], s["scale"], path, huts=True)
+        try:
+            proc = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if proc.returncode:
+                raise ValueError(proc.stderr.decode(errors="replace").strip() or str(proc.returncode))
+        except (OSError, ValueError) as exc:
+            self.map_status.config(text=str(exc))
 
     def copy_seed(self):
         sel = self.history.selection()
@@ -688,6 +902,7 @@ class Panel:
 
     def display(self,path,limit=None):
         self.history.delete(*self.history.get_children())
+        self.rows.clear()
         self.record_path = path
         with path.open("rb") as stream:
             size = stream.seek(0,2) if limit is None else limit
@@ -700,12 +915,15 @@ class Panel:
     def add_row(self,row):
         def gap(value):
             return "—" if value is None else f"{value:.2f} s"
-        self.history.insert("",0,iid=str(row["checked"]),values=(time.strftime("%m/%d %H:%M:%S",time.localtime(row["epoch"])),
+        iid = str(row["checked"])
+        self.history.insert("",0,iid=iid,values=(time.strftime("%m/%d %H:%M:%S",time.localtime(row["epoch"])),
                            str(row["seed"]),f'{row["score"]:.4f}',row["grade"],gap(row["since_last_hit_s"]),
                            gap(row["since_same_seed_s"]),f'{row["checked_since_last"]:,}'))
+        self.rows[iid] = row
         children = self.history.get_children()
         if len(children) > 500:
             self.history.delete(children[-1])
+            self.rows.pop(children[-1],None)
 
     def profile(self):
         c = model.defaults()
@@ -901,6 +1119,26 @@ class Panel:
         elif event=="done":
             self.status.config(text=dict(exhausted="已搜尋完整範圍",budget="已達時間上限",
                                          stopped="已停止",target="已達標").get(value,value))
+        elif event=="map":
+            token, out, ids_file, result = value
+            if token == self.map_request:
+                self.show_map(out, ids_file, result)
+            else:
+                Path(out).unlink(missing_ok=True)
+                Path(ids_file).unlink(missing_ok=True)
+        elif event=="map_error":
+            token, text = value
+            if token == self.map_request:
+                # Clear the old picture so hover and click cannot read a view that is gone.
+                self.map_canvas.delete("all")
+                for child in self.map_legend.winfo_children():
+                    child.destroy()
+                if self.map_file:
+                    Path(self.map_file).unlink(missing_ok=True)
+                if self.map_ids_file:
+                    Path(self.map_ids_file).unlink(missing_ok=True)
+                self.map_photo = self.map_file = self.map_ids_file = self.shown = None
+                self.map_status.config(text=text)
 
     def tick(self):
         for _ in range(100):
@@ -916,7 +1154,7 @@ class Panel:
             if self.state["last"]:
                 self.metrics[3].config(text=f'{max(0,time.time()-self.state["last"]):,.0f} s')
         if self.closing and not self.running:
-            self.root.destroy()
+            self.close()
         else:
             self.root.after(100,self.tick)
 
@@ -925,6 +1163,7 @@ class Panel:
             self.closing = True
             self.stop()
         else:
+            self.map_dir.cleanup()
             self.root.destroy()
 
 

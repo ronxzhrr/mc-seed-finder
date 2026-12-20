@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Seed map tab**: The control panel shows a seed's biome map with hit structures marked; pan, zoom, click to copy `/tp`, save PNG. Hover names the biome under the cursor, a legend lists the biomes in view, and a checkbox hides the structures. `map --ids PATH` writes the biome id of each pixel and `--no-huts` leaves the hut squares out of the image.
+
 - **Windows exe icon**: `build-windows.cmd` links `assets/logo/SeedFinder.res` into `SeedFinder.exe` with the MSVC toolchain, so Explorer, shortcuts and the taskbar show the layered-cube icon. GNU toolchains build without it. `tools/logo/make-win-icon.py` packs the `.ico` and `.res` with no Windows SDK; CI builds the exe through the script and checks every icon image is inside.
 
 - **App icon in use**: `SeedFinder.app` shows the layered-cube icon (`assets/logo/SeedFinder.icns`, named in `Info.plist`), and the control panel window uses it in the title bar, taskbar and Dock on every OS. `tools/logo/make-icns.sh` rebuilds the icon files; CI checks the bundle on macOS.
