@@ -61,7 +61,20 @@ def smoke():
             app.stop()
             pump(root, lambda: app.job is None)
             assert not app.running
-        print("PASS native Tk: forms, benchmark, target, resume, pause, continuous, stop")
+        app.map_seed.insert(0, "0")
+        app.show_seed()
+        pump(root, lambda: app.map_photo is not None)
+        app.map_photo = None
+        app.open_map(0, (0, 0), [("hut", 0, 0)])
+        pump(root, lambda: app.map_photo is not None)
+        labels = [app.map_canvas.itemcget(i, "text") for i in app.map_canvas.find_all()
+                  if app.map_canvas.type(i) == "text"]
+        assert labels == ["hut"], labels
+        app.map_version.delete(0, "end")
+        app.map_version.insert(0, "9.9.9")
+        app.show_seed()
+        pump(root, lambda: "unsupported" in app.map_status.cget("text"))
+        print("PASS native Tk: forms, benchmark, target, resume, pause, continuous, stop, seed map")
     finally:
         root.destroy()
 

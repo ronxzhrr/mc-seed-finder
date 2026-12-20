@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Seed map tab**: The control panel shows a seed's biome map with hit structures marked; pan, zoom, click to copy `/tp`, save PNG.
+
 - **App icon in use**: `SeedFinder.app` shows the layered-cube icon (`assets/logo/SeedFinder.icns`, named in `Info.plist`), and the control panel window uses it in the title bar, taskbar and Dock on every OS. `tools/logo/make-icns.sh` rebuilds the icon files; CI checks the bundle on macOS.
 
 - **App logo**: an isometric pixel cube in three stacked layers (Overworld grass on top, Nether, End stone at the bottom) in `assets/logo/`, with a side-by-side slab variant. `tools/logo/cube.py` regenerates the SVGs; `assets/logo/logo-canvas.html` is the Strata design file. Not yet wired into the app bundle.
