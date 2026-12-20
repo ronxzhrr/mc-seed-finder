@@ -1,9 +1,11 @@
+from contextlib import closing
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -173,7 +175,8 @@ class Control(unittest.TestCase):
             c = demo()
             c.update(output=tmp)
             folder = runner.Job(c).run()
-            with sqlite3.connect(folder/".checkpoint.sqlite") as db:
+            # closing(): a connection's own "with" only commits, and Windows cannot delete an open file.
+            with closing(sqlite3.connect(folder/".checkpoint.sqlite")) as db, db:
                 db.execute("DELETE FROM state")
                 db.execute("DELETE FROM seen")
             runner.Job(c).run(folder)
@@ -233,6 +236,12 @@ class Control(unittest.TestCase):
         job.probe = lambda key,seeds: {seed:[{}] for seed in seeds} if key=="hut" else {}
         job.batch([1,2], job.order())
         self.assertEqual(job.order(),["slime","hut"])
+
+    def test_adaptive_cost_order_coarse_clock(self):
+        # Windows time.monotonic() ticks every ~15.6 ms; a fast probe must still measure above 0.
+        real = time.monotonic
+        with patch("time.monotonic", lambda: real() // .0156 * .0156):
+            self.test_adaptive_cost_order()
 
     def test_weight_only_trial_incomplete_stops_without_hit(self):
         c = demo()

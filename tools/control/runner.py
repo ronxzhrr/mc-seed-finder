@@ -197,9 +197,10 @@ class Job:
             for seed in samples:
                 self.boundary()
                 self.notify("status", f"{model.NAMES[key]} · {len(times)+1}/{len(samples)}")
-                start = time.monotonic()
+                # perf_counter: monotonic() ticks every ~15.6 ms on Windows.
+                start = time.perf_counter()
                 matches = self.probe(key, [seed]).get(seed)
-                times.append(time.monotonic()-start)
+                times.append(time.perf_counter()-start)
                 if matches:
                     passed += 1
                     if key != "trial" or not rule["interior"]:
@@ -276,11 +277,11 @@ class Job:
                 break
             self.boundary()
             rule = c["rules"][k]
-            start = time.monotonic()
+            start = time.perf_counter()
             results = self.probe(k, list(values))
             # Cost is per input seed; update after each batch without changing
             # weights or the fixed scoring denominator.
-            ms = 1000*(time.monotonic()-start)/len(values)
+            ms = 1000*(time.perf_counter()-start)/len(values)
             previous = self.stats.get(k)
             fraction = len(results)/len(values)
             if previous:
