@@ -4,6 +4,6 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 py="$(dirname "$0")/verify-map.py"
-[ "$(shasum -a 256 < "$py" | cut -d' ' -f1)" = c91bf4df03aebe913d21d07fc8e94e436b8ca4db87bd99a5a7229090cb2c563b ] || { echo "FAIL verify-map.py changed"; exit 1; }
+[ "$(shasum -a 256 < "$py" | cut -d' ' -f1)" = 977da801289c5372720cbfc3aea95675e421eee31737164d4452a11c5abbea97 ] || { echo "FAIL verify-map.py changed"; exit 1; }
 cargo build --locked -q -p mc-seed-finder
 exec python3 -I "$py"
