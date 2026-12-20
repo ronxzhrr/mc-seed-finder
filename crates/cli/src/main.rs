@@ -4,11 +4,12 @@ mod rank;
 mod scout;
 mod search;
 
-use biome::{Noise, Tree};
+use biome::{Biome, Noise, Tree};
 use engine::Engine;
 use serde_json::{Value, json};
 use spec::Area;
 use std::{
+    collections::BTreeMap,
     env, fs,
     io::{self, Write},
     path::Path,
@@ -278,6 +279,8 @@ fn run_map(args: &[String]) -> Result<(), String> {
     let mut scale: i32 = 16;
     let mut y: i32 = 64;
     let mut out = None;
+    let mut ids = None;
+    let mut no_huts = false;
     let mut args = args.iter();
     // Each flag is checked as it is read, so the first bad argument wins.
     while let Some(flag) = args.next() {
@@ -332,6 +335,8 @@ fn run_map(args: &[String]) -> Result<(), String> {
                 }
                 out = Some(path.clone());
             }
+            "--ids" => ids = Some(args.next().ok_or("missing --ids")?.clone()),
+            "--no-huts" => no_huts = true,
             _ => return Err(format!("unexpected argument {flag:?}")),
         }
     }
@@ -347,7 +352,8 @@ fn run_map(args: &[String]) -> Result<(), String> {
     let area = Area { min, max };
     let huts = engine::huts_in(seed, Some(tree), area);
     let biomes = map::biomes(seed, tree, &view);
-    let rgb = map::rgb(&view, &biomes, &huts);
+    let drawn: &[[i32; 2]] = if no_huts { &[] } else { &huts };
+    let rgb = map::rgb(&view, &biomes, drawn);
     let png = Path::new(&path).extension().and_then(|e| e.to_str()) == Some("png");
     let bytes = if png {
         map::encode_png(w, h, &rgb)
@@ -358,10 +364,25 @@ fn run_map(args: &[String]) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    let names = match &ids {
+        Some(ids_path) => {
+            let grid: Vec<u8> = biomes.iter().map(|b| b.0).collect();
+            if let Some(dir) = Path::new(ids_path).parent() {
+                fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            fs::write(ids_path, &grid).map_err(|e| e.to_string())?;
+            let present: BTreeMap<String, &str> = grid
+                .iter()
+                .map(|&id| (id.to_string(), Biome(id).name()))
+                .collect();
+            format!(r#","biomes":{}"#, json!(present))
+        }
+        None => String::new(),
+    };
     let mut stdout = io::stdout().lock();
     output(writeln!(
         stdout,
-        r#"{{"path":{},"width":{w},"height":{h},"scale":{scale},"x0":{},"z0":{},"y":{y},"huts":{}}}"#,
+        r#"{{"path":{},"width":{w},"height":{h},"scale":{scale},"x0":{},"z0":{},"y":{y},"huts":{}{names}}}"#,
         json!(&path),
         view.x0,
         view.z0,
