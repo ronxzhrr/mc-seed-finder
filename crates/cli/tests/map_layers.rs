@@ -2,7 +2,13 @@ use biome::{Noise, Tree};
 use engine::{monument, slime};
 use nether::{COMPLEX, Nether};
 use serde_json::Value;
-use std::{collections::BTreeSet, fs, path::PathBuf, process::Command, process::Output};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::PathBuf,
+    process::Command,
+    process::Output,
+};
 
 /// A fresh folder per test; `map` runs the CLI inside it.
 struct Run(PathBuf);
@@ -658,27 +664,41 @@ fn fortress_pieces_name_their_start() {
         ],
     );
     let pieces = json["fortress"].as_array().unwrap();
-    // Centre of each fortress's start piece, from the engine, whether or not it is in view.
+    // Each piece's box -> centre of its own fortress's start piece, from the engine.
     let nether = Nether::new(0);
-    let mut starts = Vec::new();
+    let mut start_of = BTreeMap::new();
     for rx in -6..6 {
         for rz in -6..6 {
             let (cx, cz) = COMPLEX.chunk_in_region(0, rx, rz);
             if nether.is_fortress(cx, cz) {
-                let first = &nether::placed_pieces(0, cx, cz)[0];
-                starts.push([
+                let placed = nether::placed_pieces(0, cx, cz);
+                let first = &placed[0];
+                let start = [
                     (first.min[0] + first.max[0]) / 2,
                     (first.min[2] + first.max[2]) / 2,
-                ]);
+                ];
+                for p in &placed {
+                    let b = [p.min[0], p.min[1], p.min[2], p.max[0], p.max[1], p.max[2]];
+                    if let Some(other) = start_of.insert(b, start) {
+                        assert_eq!(other, start, "two fortresses share the box {b:?}");
+                    }
+                }
             }
         }
     }
     assert!(!pieces.is_empty());
     for p in pieces {
+        let b: Vec<i64> = p["box"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_i64().unwrap())
+            .collect();
         let start = [
             p["start"][0].as_i64().unwrap(),
             p["start"][1].as_i64().unwrap(),
         ];
-        assert!(starts.contains(&start), "{p}");
+        let own = start_of.get(&[b[0], b[1], b[2], b[3], b[4], b[5]]);
+        assert_eq!(own, Some(&start), "{p}");
     }
 }
