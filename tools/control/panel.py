@@ -708,9 +708,14 @@ class Panel:
         self.map_layers = ttk.Frame(side)
         self.map_layers.pack(fill="x",pady=(0,6))
         # A click on an entry recentres the map on it (jump_entry), not just selects it.
-        self.map_list = tk.Listbox(side,height=9,exportselection=False)
-        self.map_list.pack(fill="x",pady=(0,6))
-        self.map_list.bind("<ButtonRelease-1>",lambda e:self.jump_entry(self.map_list.nearest(e.y)))
+        list_box = ttk.Frame(side)
+        list_box.pack(fill="x",pady=(0,6))
+        self.map_list = tk.Listbox(list_box,height=9,exportselection=False)
+        scroll = ttk.Scrollbar(list_box,orient="vertical",command=self.map_list.yview)
+        self.map_list.config(yscrollcommand=scroll.set)
+        scroll.pack(side="right",fill="y")
+        self.map_list.pack(side="left",fill="x",expand=True)
+        self.map_list.bind("<ButtonRelease-1>",lambda e:self.jump_entry(self.list_row_at(e.y)))
         self.map_entries = []
         self.map_legend = ttk.Frame(side)
         self.map_legend.pack(fill="both",expand=True)
@@ -741,6 +746,7 @@ class Panel:
                 self.map["dimension"] = dimension
                 # An AFK point is an Overworld block; the Nether view does not score it.
                 self.map["afk"] = None
+                self.map["list_afk"] = {}
                 # Fortress pieces come back only at scale 4.
                 if dimension == "nether":
                     self.map["scale"] = 4
@@ -750,7 +756,7 @@ class Panel:
         self.map_seed.delete(0,"end")
         self.map_seed.insert(0,str(seed))
         self.map = dict(seed=seed,version=self.map_version.get().strip(),centre=centre,scale=16,markers=markers,
-                        dimension=self.map_dim.get(),afk=afk)
+                        dimension=self.map_dim.get(),afk=afk,list_afk={})
         self.shown = None
         self.render_map()
 
@@ -789,7 +795,8 @@ class Panel:
         ids = Path(self.map_dir.name)/f"ids{token}.bin"
         # Always ask for every layer of the dimension: the checkboxes only hide canvas items.
         args = seedmap.command(runner.ENGINE, m["version"], m["seed"], m["centre"], m["size"], m["scale"], str(out), str(ids),
-                               layers=MAP_LAYERS[m["dimension"]], dimension=m["dimension"], afk=m["afk"])
+                               layers=MAP_LAYERS[m["dimension"]], dimension=m["dimension"],
+                               afk=dict(m["afk"] or {}, **m["list_afk"]) or m["afk"])
         self.map_status.config(text="繪製中…")
         # The old view is stale: stop its engine run instead of letting it use CPU. Its late result
         # (or the error from the kill) carries an old token and is dropped.
@@ -968,6 +975,8 @@ class Panel:
         else:
             cx, cz = s["centre"]
             self.map["centre"] = (cx-dx*s["scale"], cz-dy*s["scale"])
+            # A list click pins its AFK point for that view only.
+            self.map["list_afk"] = {}
             self.render_map()
 
     def zoom_map(self,steps,at=None):
@@ -980,18 +989,24 @@ class Panel:
             if at:
                 m["centre"] = seedmap.zoom_at(m["centre"],m["size"],m["scale"],scale,*at)
             m["scale"] = scale
+            m["list_afk"] = {}
             self.render_map()
+
+    def list_row_at(self,y):
+        # Listbox.nearest snaps to the last row below the list; accept only a row under the pointer.
+        i = self.map_list.nearest(y)
+        box = self.map_list.bbox(i)
+        return i if box and box[1] <= y < box[1]+box[3] else -1
 
     def jump_entry(self,i):
         if self.map is None or not 0 <= i < len(self.map_entries):
             return
-        label, x, z, scale = self.map_entries[i]
+        _, x, z, scale, layer = self.map_entries[i]
         m = self.map
         m["centre"], m["scale"] = (x,z), scale
-        layer = seedmap.afk_layer(label)
-        if layer:
-            # Score the clicked point itself, or the search over the new view could pick another.
-            m["afk"] = dict(m["afk"] or {}, **{layer:(x,z)})
+        # Score the clicked point itself, or the search over the new view could pick another;
+        # the pin lasts until the next pan or zoom.
+        m["list_afk"] = {layer:(x,z)} if layer else {}
         self.render_map()
 
     def save_map(self):

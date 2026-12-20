@@ -7,8 +7,6 @@ import zlib
 import model
 
 SCALES = (1, 2, 4, 8, 16, 32, 64, 128, 256)
-# Entry label of each layer's AFK point; the panel pins the layer's --afk to a clicked one.
-AFK_ENTRY = dict(slime="史萊姆 AFK", hut="小屋 AFK", monument="神殿 AFK")
 FORTRESS_GROUPS = [("crossroads", "十字路口"), ("bridge", "橋"), ("spawner", "烈焰人生怪磚"),
                    ("wart", "地獄疙瘩"), ("corridor", "走廊")]
 NULL_AT_SCALE = {"slime": ("史萊姆區塊", lambda r: (r.get("slime") or {}).get("chunks", 0)),
@@ -76,8 +74,10 @@ def zoom(scale, steps):
 def zoom_at(centre, size, scale, new_scale, px, py):
     """View centre that keeps the block under pixel (px, py) there after the scale changes.
 
-    The new origin is aligned to new_scale, so the block moves by less than one new pixel."""
+    Uses the pixel-centre block like the hover readout; the new origin snaps to new_scale, so the
+    block under the cursor moves by at most new_scale//2."""
     bx, bz = to_block(px, py, centre, size, scale)
+    bx, bz = bx + scale//2, bz + scale//2
     w, h = size
     return bx + (w//2-px)*new_scale, bz + (h//2-py)*new_scale
 
@@ -102,36 +102,32 @@ def fortress_groups(pieces):
 
 
 def entries(stdout, layers, dimension, size=(640, 480)):
-    """[(label, x, z, scale)] for the structure list: what the engine reported for the ticked layers.
+    """[(label, x, z, scale, layer)] for the structure list: what the engine reported for the ticked layers.
 
-    A single structure opens at scale 1, an AFK point at the scale where its 128 circle fits `size`."""
+    A single structure opens at scale 1, an AFK point at the scale where its 128 circle fits `size`.
+    `layer` names the layer whose --afk a click pins; it is None for a single structure."""
     out = []
     if dimension == "nether":
         if any(k.startswith("fortress") for k in layers):
             for (x, z), pieces in fortress_groups(stdout.get("fortress") or []).items():
                 crossroads = sum(p["group"] == "crossroads" for p in pieces)
-                out.append((f"堡壘 · {x}, {z} · 十字路口 {crossroads}", x, z, 1))
+                out.append((f"堡壘 · {x}, {z} · 畫面內十字路口 {crossroads}", x, z, 1, None))
         return out
     wide = fit_scale(size)
     if "slime" in layers and stdout.get("slime"):
         a = stdout["slime"]["afk"]
-        out.append((f'{AFK_ENTRY["slime"]} · {a["count"]} 區塊 · {a["x"]}, {a["z"]}', a["x"], a["z"], wide))
+        out.append((f'史萊姆 AFK · {a["count"]} 區塊 · {a["x"]}, {a["z"]}', a["x"], a["z"], wide, "slime"))
     if "hut" in layers:
         a = stdout.get("hut_afk")
         if a:
-            out.append((f'{AFK_ENTRY["hut"]} · {a["blocks"]} 格 · {a["x"]}, {a["y"]}, {a["z"]}', a["x"], a["z"], wide))
-        out += [(f"小屋 · {x}, {z}", x, z, 1) for x, z in stdout.get("huts") or []]
+            out.append((f'小屋 AFK · {a["blocks"]} 格 · {a["x"]}, {a["y"]}, {a["z"]}', a["x"], a["z"], wide, "hut"))
+        out += [(f"小屋 · {x}, {z}", x, z, 1, None) for x, z in stdout.get("huts") or []]
     if "monument" in layers:
         a = stdout.get("monument_afk")
         if a:
-            out.append((f'{AFK_ENTRY["monument"]} · {a["area"]} / 13456 · {a["x"]}, {a["z"]}', a["x"], a["z"], wide))
-        out += [(f"神殿 · {x}, {z}", x, z, 1) for x, z in stdout.get("monuments") or []]
+            out.append((f'神殿 AFK · {a["area"]} / 13456 · {a["x"]}, {a["z"]}', a["x"], a["z"], wide, "monument"))
+        out += [(f"神殿 · {x}, {z}", x, z, 1, None) for x, z in stdout.get("monuments") or []]
     return out
-
-
-def afk_layer(label):
-    """The layer whose AFK point a list entry names, else None."""
-    return next((k for k, text in AFK_ENTRY.items() if label.startswith(text)), None)
 
 
 def position(hit):
