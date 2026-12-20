@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Control panel pool pipeline**: when quad witch huts and quad monuments are both required and no seed file is set, a run goes L0 → L4 by default. Quad pools are cached in `<output>/pools/`, with monuments built in 1/64 chunks (GPU `hybrid` when the helper exists). Joined families are sampled round-robin. Each seed48 is checked only inside its two 2x2 windows, and the other required rules are screened in one spec without `--matches`. Only survivors get exact scoring. The 搜尋管線 setting switches back to direct scan. Direct scan now runs a cheap early-exit check per required rule before `--matches`. Profiles saved before this change keep direct scan.
+
 - **Windows exe icon**: `build-windows.cmd` links `assets/logo/SeedFinder.res` into `SeedFinder.exe` with the MSVC toolchain, so Explorer, shortcuts and the taskbar show the layered-cube icon. GNU toolchains build without it. `tools/logo/make-win-icon.py` packs the `.ico` and `.res` with no Windows SDK; CI builds the exe through the script and checks every icon image is inside.
 
 - **App icon in use**: `SeedFinder.app` shows the layered-cube icon (`assets/logo/SeedFinder.icns`, named in `Info.plist`), and the control panel window uses it in the title bar, taskbar and Dock on every OS. `tools/logo/make-icns.sh` rebuilds the icon files; CI checks the bundle on macOS.

@@ -50,6 +50,11 @@ CLUSTER_RANGES = {
     3: dict(compact=2048, standard=8192, expedition=16384, extreme=32768),
     4: dict(compact=16384, standard=100000, expedition=200000, extreme=500000),
 }
+# L1 pool-join radius in 512-block regions per scope tier (40 = ±20,480 blocks).
+JOIN_REGIONS = dict(compact=8, standard=40, expedition=80, extreme=160)
+PIPELINES = dict(auto="自動 (L0→L4)", direct="直接掃描")
+# Condition types that honour a per-condition area; the others use a center.
+AREA_KEYS = ("hut", "low", "witch", "monument", "trial", "fortress")
 RECIPES = {
     "綜合神種（T1 必備）": dict(
         scope_mode="rarity", scope_tier="standard",
@@ -241,6 +246,7 @@ def defaults():
     profile = dict(schema=1, version="1.21.4", start=0, end=10000, source="", threads=1,
                    batch=128, benchmark=5, timeout=60, budget=3600, mode="continuous",
                    minimum=0.0, target=95.0, primary="trial", strategy="exact", top=10,
+                   pipeline="auto", join_regions=0,
                    scope_mode="rarity", scope_tier="standard", scope_x=0, scope_z=0,
                    scope_radius=2048,
                    output=str(DATA/"control"), worlds=str(DATA/"worlds"),
@@ -257,6 +263,9 @@ def upgrade(c):
     c.setdefault("scope_x", 0)
     c.setdefault("scope_z", 0)
     c.setdefault("scope_radius", 2048)
+    # Older profiles and resumed runs keep the direct scan they started with.
+    c.setdefault("pipeline", "direct")
+    c.setdefault("join_regions", 0)
     rules = c["rules"]
     for rule in rules.values():
         rule.setdefault("custom_scope", legacy_scope)
@@ -284,6 +293,8 @@ def check(c):
         raise ValueError("評級門檻必須從 SSS+ 到 C 依序遞減，介於 0 到 100")
     if c["schema"] != 1 or c["mode"] not in ("continuous", "target") or c["strategy"] not in ("exact", "fast"):
         raise ValueError("設定版本或模式錯誤")
+    if c["pipeline"] not in PIPELINES or not 0 <= c["join_regions"] <= 100000:
+        raise ValueError("搜尋管線或合併半徑錯誤")
     if c["scope_mode"] not in SCOPE_MODES or c["scope_tier"] not in SCOPE_TIERS:
         raise ValueError("全域範圍模式或尺度錯誤")
     if not 1 <= c["scope_radius"] <= 30000000 or not (-30000000 <= c["scope_x"] <= 30000000 and -30000000 <= c["scope_z"] <= 30000000):
@@ -382,11 +393,60 @@ def quality(k, r, hit):
     return 100*t
 
 
-def spec(c, k):
-    r = c["rules"][k]
+def area(r):
     x, z = r["origin_x"], r["origin_z"]
     dx = r.get("extent", 1024)
     dz = r.get("extent_z") or dx
+    return [x-dx, z-dz], [x+dx, z+dz]
+
+
+def fast(c):
+    """The L0→L4 pool pipeline needs both quad pools on one 512-block lattice."""
+    r = c["rules"]
+    return (c["pipeline"] == "auto" and not c["source"] and
+            all(r[k]["role"] == "required" and r[k]["count"] == 4 for k in ("witch", "monument")))
+
+
+def join_radius(c):
+    """Regions for pool join, kept inside both rule extents (a quad spans 2 regions)."""
+    regions = c["join_regions"] or JOIN_REGIONS[c["scope_tier"]]
+    room = min(min(c["rules"][k].get("extent", 1024), c["rules"][k].get("extent_z") or 10**9)
+               for k in ("witch", "monument")) // 512 - 2
+    return max(0, min(regions, room))
+
+
+def window(w):
+    """Block bounds of the 2x2 region window at region (x, z)."""
+    x, z = w
+    return [x*512, z*512], [(x+2)*512-1, (z+2)*512-1]
+
+
+def toml(c, keys, areas=None, seeds="batch.jsonl"):
+    """One search spec. Several keys short-circuit in order inside one engine process."""
+    areas = areas or {}
+    def table(fields):
+        return "".join(f"{name} = {json.dumps(value)}\n" for name, value in fields.items())
+    # A superset screen: biome checks run only when every listed rule asks for them.
+    biome = all(c["rules"][k].get("biome", True) for k in keys)
+    lo, hi = areas.get(keys[0]) or area(c["rules"][keys[0]])
+    text = (table(dict(version=c["version"], biome_check=biome)) +
+            "[seeds]\n" + table(dict(file=seeds, threads=c["threads"])) +
+            "[area]\n" + table(dict(min=lo, max=hi)))
+    for k in keys:
+        text += "[[condition]]\n" + table(condition(c, k))
+        if k in AREA_KEYS and (len(keys) > 1 or k in areas):
+            lo, hi = areas.get(k) or area(c["rules"][k])
+            text += f"area = {{ min = {json.dumps(lo)}, max = {json.dumps(hi)} }}\n"
+    return text
+
+
+def spec(c, k):
+    return toml(c, [k])
+
+
+def condition(c, k):
+    r = c["rules"][k]
+    x, z = r["origin_x"], r["origin_z"]
     cond = dict(type=TYPES[k], id=k)
     for key in FILTERS[k]:
         if key in ("exact_volume","interior","min_chain","min_fortresses","min_effective","include_chamber_8","include_encounter_4","biome_name"):
@@ -409,9 +469,4 @@ def spec(c, k):
         cond.update(type="nearby_cluster",structure="monument" if k=="monument" else "swamp_hut")
     if k == "fortress" and r["biome_name"]:
         cond["biome"] = r["biome_name"]
-    def table(fields):
-        return "".join(f"{name} = {json.dumps(value)}\n" for name, value in fields.items())
-    return (table(dict(version=c["version"], biome_check=r.get("biome", True))) +
-            "[seeds]\n" + table(dict(file="batch.jsonl", threads=c["threads"])) +
-            "[area]\n" + table(dict(min=[x-dx, z-dz], max=[x+dx, z+dz])) +
-            "[[condition]]\n" + table(cond))
+    return cond
