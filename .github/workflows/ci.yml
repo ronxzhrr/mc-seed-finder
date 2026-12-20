@@ -60,7 +60,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: |
-          tools\control\build-windows.cmd || exit /b 1
+          call tools\control\build-windows.cmd || exit /b 1
           python -I tests\verify-windows-exe-icon.py target\release\SeedFinder.exe
 
       - name: Verify workspace metadata and notices
