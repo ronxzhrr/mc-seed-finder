@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Seed map tab**: The control panel shows a seed's biome map with hit structures marked; pan, zoom, click to copy `/tp`, save PNG.
+- **Seed map tab**: The control panel shows a seed's biome map with hit structures marked; pan, zoom, click to copy `/tp`, save PNG. Hover names the biome under the cursor, a legend lists the biomes in view, and a checkbox hides the structures. `map --ids PATH` writes the biome id of each pixel and `--no-huts` leaves the hut squares out of the image.
 
 - **App icon in use**: `SeedFinder.app` shows the layered-cube icon (`assets/logo/SeedFinder.icns`, named in `Info.plist`), and the control panel window uses it in the title bar, taskbar and Dock on every OS. `tools/logo/make-icns.sh` rebuilds the icon files; CI checks the bundle on macOS.
 
