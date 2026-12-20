@@ -16,6 +16,8 @@ import model
 import runner
 import seedmap
 
+FORTRESS_COLOURS = dict(crossroads="#ff3b30",bridge="#ffd60a",spawner="#bf5af2",wart="#30d158",corridor="#0a84ff")
+MAP_LAYERS = dict(overworld=("hut","slime","monument"),nether=("fortress",))
 FONT = "PingFang TC" if sys.platform == "darwin" else "Segoe UI" if sys.platform=="win32" else "sans-serif"
 LABELS = dict(version="Java 版本", start="起始 seed（含）", end="結束 seed（不含）",
               source="種子檔（留白走區間）", output="輸出資料夾", threads="CPU 執行緒 · 0 自動",
@@ -683,6 +685,10 @@ class Panel:
         self.map_version.insert(0,self.general["version"].get())
         self.map_version.pack(side="left",padx=4)
         ttk.Button(bar,text="顯示",command=self.show_seed).pack(side="left",padx=4)
+        self.map_dim = tk.StringVar(master=self.root,value="overworld")
+        for text,value in [("主世界","overworld"),("地獄","nether")]:
+            ttk.Radiobutton(bar,text=text,value=value,variable=self.map_dim,
+                            command=self.switch_dimension).pack(side="left")
         self.map_structures = tk.BooleanVar(master=self.root,value=True)
         ttk.Checkbutton(bar,text="顯示結構",variable=self.map_structures,
                         command=self.apply_structures).pack(side="left",padx=8)
@@ -692,9 +698,14 @@ class Panel:
         self.map_status = ttk.Label(page,text="輸入種子後按顯示，或在命中紀錄按在地圖開啟",style="Note.TLabel")
         self.map_status.pack(side="bottom",fill="x",pady=(6,0))
         # Fixed width: the legend's content must not resize the canvas beside it.
-        self.map_legend = ttk.Frame(page,width=170)
-        self.map_legend.pack_propagate(False)
-        self.map_legend.pack(side="right",fill="y",padx=(8,0))
+        side = ttk.Frame(page,width=170)
+        side.pack_propagate(False)
+        side.pack(side="right",fill="y",padx=(8,0))
+        self.map_layers = ttk.Frame(side)
+        self.map_layers.pack(fill="x",pady=(0,6))
+        self.map_legend = ttk.Frame(side)
+        self.map_legend.pack(fill="both",expand=True)
+        self.layer_vars = {}
         self.map_canvas = tk.Canvas(page,background="black",highlightthickness=0,width=640,height=480)
         self.map_canvas.pack(fill="both",expand=True)
         c = self.map_canvas
@@ -713,10 +724,16 @@ class Panel:
             return
         self.open_map(seed,(0,0),[])
 
-    def open_map(self,seed,centre,markers):
+    def switch_dimension(self):
+        if self.map is not None:
+            self.map["dimension"] = self.map_dim.get()
+            self.render_map()
+
+    def open_map(self,seed,centre,markers,afk=None):
         self.map_seed.delete(0,"end")
         self.map_seed.insert(0,str(seed))
-        self.map = dict(seed=seed,version=self.map_version.get().strip(),centre=centre,scale=16,markers=markers)
+        self.map = dict(seed=seed,version=self.map_version.get().strip(),centre=centre,scale=16,markers=markers,
+                        dimension=self.map_dim.get(),afk=afk)
         self.shown = None
         self.render_map()
 
@@ -727,7 +744,11 @@ class Panel:
             self.row_version()
             # Select the tab first: the map is sized to the canvas, which must be visible.
             self.tabs.select(self.pages["種子地圖"])
-            self.open_map(row["seed"],seedmap.centre(row),seedmap.markers(row))
+            markers = seedmap.markers(row)
+            centre = seedmap.centre(row)
+            # Hit positions are Overworld blocks.
+            self.map_dim.set("overworld")
+            self.open_map(row["seed"],centre,markers,centre if markers else None)
 
     def row_version(self):
         # A hit maps with the version of the run that found it; keep the field when that is unknown.
@@ -749,7 +770,9 @@ class Panel:
         token = self.map_request
         out = Path(self.map_dir.name)/f"map{token}.png"
         ids = Path(self.map_dir.name)/f"ids{token}.bin"
-        args = seedmap.command(runner.ENGINE, m["version"], m["seed"], m["centre"], m["size"], m["scale"], str(out), str(ids))
+        # Always ask for every layer of the dimension: the checkboxes only hide canvas items.
+        args = seedmap.command(runner.ENGINE, m["version"], m["seed"], m["centre"], m["size"], m["scale"], str(out), str(ids),
+                               layers=MAP_LAYERS[m["dimension"]], dimension=m["dimension"], afk=m["afk"])
         self.map_status.config(text="繪製中…")
         def task():
             try:
@@ -780,18 +803,66 @@ class Panel:
         c.delete("all")
         c.create_image(0,0,anchor="nw",image=self.map_photo)
         w, h = m["size"]
+        view = (m["centre"], m["size"], m["scale"])
+        if (result.get("slime") or {}).get("chunks"):
+            self.slime_photo = tk.PhotoImage(master=c,data=seedmap.slime_png(result["slime"]["chunks"],*view))
+            c.create_image(0,0,anchor="nw",image=self.slime_photo,tags="slime")
+        if result.get("slime"):
+            afk = result["slime"]["afk"]
+            self.draw_afk("slime",afk["x"],afk["z"],"#ffd60a",f'{afk["count"]} 區塊',view)
+        for x, z in result.get("monuments") or []:
+            c.create_rectangle(*seedmap.box_rect([x-29,0,z-29,x+28,0,z+28],*view),outline="#00bcd4",tags="monument")
+        if result.get("monument_afk"):
+            afk = result["monument_afk"]
+            self.draw_afk("monument",afk["x"],afk["z"],"#00bcd4",f'{afk["area"]} / 13456',view,(128,))
         for hx, hz in result["huts"]:
             px, py = seedmap.to_pixel(hx,hz,m["centre"],m["size"],m["scale"])
             if 0 <= px < w and 0 <= py < h:
-                c.create_rectangle(px-1,py-1,px+2,py+2,fill="black",outline="#ffffff",tags="structure")
+                c.create_rectangle(px-1,py-1,px+2,py+2,fill="black",outline="#ffffff",tags="hut")
+            # Footprint is 7 x 9 whichever way the hut faces; the engine does not report the turn.
+            c.create_rectangle(*seedmap.rect(hx,hz,hx+7,hz+9,*view),outline="#ff9500",tags="hut")
+        if result.get("hut_afk"):
+            afk = result["hut_afk"]
+            self.draw_afk("hut",afk["x"],afk["z"],"#ff9500",f'{afk["blocks"]} 格',view)
+        for piece in result.get("fortress") or []:
+            c.create_rectangle(*seedmap.box_rect(piece["box"],*view),outline=FORTRESS_COLOURS[piece["group"]],
+                               tags="fortress:"+piece["group"])
         for key, x, z in m["markers"]:
             px, py = seedmap.to_pixel(x,z,m["centre"],m["size"],m["scale"])
             if 0 <= px < w and 0 <= py < h:
                 c.create_oval(px-7,py-7,px+7,py+7,outline="#ff3b30",width=2,tags="structure")
                 c.create_text(px+10,py,text=key,anchor="w",fill="#ff3b30",tags="structure")
         self.apply_structures()
+        self.show_layers()
         self.show_legend()
-        self.map_status.config(text=f'種子 {m["seed"]} · 1 像素 = {m["scale"]} 格')
+        text = f'種子 {m["seed"]} · 1 像素 = {m["scale"]} 格'
+        hidden = seedmap.hidden_layers(result,MAP_LAYERS[m["dimension"]])
+        self.map_status.config(text=text+(" · 放大才看得到"+"、".join(hidden) if hidden else ""))
+
+    def draw_afk(self,tag,x,z,colour,label,view,radii=(128,24)):
+        c = self.map_canvas
+        for r in radii:
+            c.create_oval(*seedmap.circle_box(x,z,r,*view),outline=colour,width=2 if r == 128 else 1,tags=tag)
+        px, py = seedmap.rect(x,z,x,z,*view)[:2]
+        c.create_oval(px-2,py-2,px+2,py+2,fill=colour,outline=colour,tags=tag)
+        c.create_text(px+6,py-8,text=label,anchor="w",fill=colour,tags=tag)
+
+    def show_layers(self):
+        for child in self.map_layers.winfo_children():
+            child.destroy()
+        if self.shown["dimension"] == "nether":
+            rows = [("fortress:"+k,text) for k,text in seedmap.FORTRESS_GROUPS]
+        else:
+            rows = [("hut","女巫小屋"),("slime","史萊姆"),("monument","海底神殿")]
+        for tag, text in rows:
+            var = self.layer_vars.setdefault(tag,tk.BooleanVar(master=self.root,value=True))
+            ttk.Checkbutton(self.map_layers,text=text,variable=var,command=self.apply_layers).pack(anchor="w")
+        self.apply_layers()
+
+    def apply_layers(self):
+        # Hiding is a canvas state change: no engine run.
+        for tag, var in self.layer_vars.items():
+            self.map_canvas.itemconfigure(tag,state="normal" if var.get() else "hidden")
 
     def show_legend(self):
         # Swatch colours come from the PhotoImage, so the colour table stays in the engine.
@@ -866,7 +937,8 @@ class Panel:
             return
         # The shown PNG was drawn with --no-huts, so ticked structures need one more engine run.
         s = self.shown
-        args = seedmap.command(runner.ENGINE, s["version"], s["seed"], s["centre"], s["size"], s["scale"], path, huts=True)
+        args = seedmap.command(runner.ENGINE, s["version"], s["seed"], s["centre"], s["size"], s["scale"], path, huts=True,
+                               dimension=s["dimension"])
         try:
             proc = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

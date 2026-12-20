@@ -74,9 +74,14 @@ def smoke():
         # Centre on a hut from the map (seed 0, 1.21.4), so a structure is in view.
         app.map_version.delete(0, "end")
         app.map_version.insert(0, "1.21.4")
-        app.open_map(0, (-1824, 304), [("hit", -1824, 304)])
+        calls = []
+        real_command = panel.seedmap.command
+        panel.seedmap.command = lambda *a, **k: calls.append(k) or real_command(*a, **k)
+        app.open_map(0, (-1824, 304), [("hit", -1824, 304)], afk=(-1824, 304))
         pump(root, lambda: app.map_photo is not None)
-        labels = [app.map_canvas.itemcget(i, "text") for i in app.map_canvas.find_all()
+        assert calls[-1]["afk"] == (-1824, 304) and calls[-1]["dimension"] == "overworld", calls[-1]
+        assert set(calls[-1]["layers"]) == {"hut", "slime", "monument"}, calls[-1]
+        labels = [app.map_canvas.itemcget(i, "text") for i in app.map_canvas.find_withtag("structure")
                   if app.map_canvas.type(i) == "text"]
         assert labels == ["hit"], labels
         assert app.shown["huts"], "no hut in view"
@@ -90,6 +95,52 @@ def smoke():
         app.apply_structures()
         assert {app.map_canvas.itemcget(i, "state") for i in tagged} == {"normal"}
         assert app.map_request == requests, "toggle must not re-render"
+        c = app.map_canvas
+        state = lambda tag: {c.itemcget(i, "state") for i in c.find_withtag(tag)}
+        for tag in ("slime", "monument", "hut"):
+            assert c.find_withtag(tag) and state(tag) == {"normal"}, tag
+        assert [w.cget("text") for w in app.map_layers.winfo_children()] == ["女巫小屋", "史萊姆", "海底神殿"]
+        app.layer_vars["slime"].set(False)
+        app.apply_layers()
+        assert state("slime") == {"hidden"} and state("monument") == {"normal"} and state("hut") == {"normal"}
+        assert app.map_request == requests, "layer toggle must not re-render"
+        app.layer_vars["slime"].set(True)
+        app.apply_layers()
+        app.zoom_map(1)
+        pump(root, lambda: app.shown["scale"] == 64)
+        assert "放大才看得到史萊姆區塊" in app.map_status.cget("text"), app.map_status.cget("text")
+        assert not c.find_withtag("slime") or all(c.type(i) != "image" for i in c.find_withtag("slime"))
+        app.zoom_map(-1)
+        pump(root, lambda: app.shown["scale"] == 16)
+        app.map["centre"] = (-500, -700)
+        app.map_dim.set("nether")
+        app.switch_dimension()
+        pump(root, lambda: app.shown["dimension"] == "nether")
+        assert calls[-1]["dimension"] == "nether" and calls[-1]["layers"] == ("fortress",), calls[-1]
+        assert [w.cget("text") for w in app.map_layers.winfo_children()] == [t for _, t in panel.seedmap.FORTRESS_GROUPS]
+        groups = {k for k, _ in panel.seedmap.FORTRESS_GROUPS}
+        assert all(c.find_withtag("fortress:"+g) for g in groups), "a fortress group has no boxes"
+        requests = app.map_request
+        app.layer_vars["fortress:corridor"].set(False)
+        app.apply_layers()
+        assert state("fortress:corridor") == {"hidden"}
+        assert all(state("fortress:"+g) == {"normal"} for g in groups-{"corridor"})
+        assert app.map_request == requests
+        app.map_dim.set("overworld")
+        app.switch_dimension()
+        pump(root, lambda: app.shown["dimension"] == "overworld")
+        app.map_seed.delete(0, "end")
+        app.map_seed.insert(0, "0")
+        app.show_seed()
+        pump(root, lambda: app.shown and app.shown["afk"] is None and app.shown["centre"] == (0, 0))
+        assert calls[-1]["afk"] is None
+        app.history.selection_set(app.history.get_children()[0])
+        app.open_row_map()
+        row = app.rows[app.history.get_children()[0]]
+        assert panel.seedmap.markers(row), "hit row has no position"
+        assert calls[-1]["afk"] == tuple(panel.seedmap.centre(row)), calls[-1]
+        pump(root, lambda: app.shown and app.shown["seed"] == row["seed"])
+        panel.seedmap.command = real_command
         app.map_version.delete(0, "end")
         app.map_version.insert(0, "9.9.9")
         app.show_seed()
