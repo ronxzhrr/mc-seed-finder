@@ -123,7 +123,7 @@ impl Afk {
 }
 
 fn slime_layer(seed: i64, view: &View, area: Area, afk: Option<[i32; 2]>) -> Value {
-    let chunks = (view.scale < 64).then(|| {
+    let chunks = (view.scale <= 16).then(|| {
         let [cx0, cz0] = area.min.map(|v| v.div_euclid(16));
         let [cx1, cz1] = area.max.map(|v| v.div_euclid(16));
         (cx0..=cx1)
@@ -196,7 +196,18 @@ fn fortress_layer(seed: i64, area: Area) -> Vec<Value> {
             if !nether.is_fortress(cx, cz) {
                 continue;
             }
-            for piece in nether::placed_pieces(seed, cx, cz) {
+            let pieces = nether::placed_pieces(seed, cx, cz);
+            // Groups a fortress's pieces for the panel: the centre of its start piece.
+            let start = pieces.iter().find(|p| p.kind == Kind::Start).map_or(
+                [i64::from(cx) * 16, i64::from(cz) * 16],
+                |p| {
+                    [
+                        (p.min[0] + p.max[0]).div_euclid(2),
+                        (p.min[2] + p.max[2]).div_euclid(2),
+                    ]
+                },
+            );
+            for piece in pieces {
                 let touches = |i: usize| {
                     piece.min[i * 2] <= i64::from(area.max[i])
                         && piece.max[i * 2] >= i64::from(area.min[i])
@@ -208,7 +219,7 @@ fn fortress_layer(seed: i64, area: Area) -> Vec<Value> {
                     let [x0, y0, z0] = piece.min;
                     let [x1, y1, z1] = piece.max;
                     out.push(
-                        json!({"kind": kind, "group": group, "box": [x0, y0, z0, x1, y1, z1]}),
+                        json!({"kind": kind, "group": group, "box": [x0, y0, z0, x1, y1, z1], "start": start}),
                     );
                 }
             }

@@ -320,8 +320,8 @@ fn run_map(args: &[String]) -> Result<(), String> {
                 scale = args
                     .next()
                     .and_then(|v| v.parse::<i32>().ok())
-                    .filter(|&s| matches!(s, 4 | 16 | 64 | 256))
-                    .ok_or("invalid --scale: use 4, 16, 64 or 256")?;
+                    .filter(|s| map::SCALES.contains(s))
+                    .ok_or("invalid --scale: use 1, 2, 4, 8, 16, 32, 64, 128 or 256")?;
             }
             "--y" => {
                 y = args

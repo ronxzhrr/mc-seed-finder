@@ -8,6 +8,9 @@ use std::path::Path;
 
 pub use colours::COLOURS;
 
+/// Blocks per pixel a view may use.
+pub const SCALES: [i32; 9] = [1, 2, 4, 8, 16, 32, 64, 128, 256];
+
 /// A pixel grid over the world: `w` x `h` pixels of `scale` blocks, north row first.
 pub struct View {
     pub x0: i32,
@@ -21,8 +24,8 @@ pub struct View {
 impl View {
     /// Centres a `w` x `h` view on block (`x`, `z`), aligned to `scale`.
     pub fn centred(x: i32, z: i32, w: u32, h: u32, scale: i32, y: i32) -> Result<View, String> {
-        if !matches!(scale, 4 | 16 | 64 | 256) {
-            return Err("invalid --scale: use 4, 16, 64 or 256".into());
+        if !SCALES.contains(&scale) {
+            return Err("invalid --scale: use 1, 2, 4, 8, 16, 32, 64, 128 or 256".into());
         }
         if !(1..=4096).contains(&w) || !(1..=4096).contains(&h) {
             return Err("invalid --size: each side 1..=4096".into());
@@ -97,6 +100,10 @@ pub fn nether_biomes(seed: i64, view: &View) -> Vec<Biome> {
 
 /// Quart index at the centre of pixel `k` along an axis that starts at `origin`.
 pub fn quart(origin: i32, scale: i32, k: usize) -> i32 {
+    if scale < 4 {
+        // Several pixels share a quart; `origin` is a multiple of `scale`.
+        return (origin + k as i32 * scale).div_euclid(4);
+    }
     (origin / scale + k as i32) * (scale / 4) + (scale / 4) / 2
 }
 

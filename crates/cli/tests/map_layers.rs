@@ -562,3 +562,123 @@ fn layers_must_match_the_dimension() {
     assert_eq!(err.trim(), "unknown layer \"dragon\"");
     assert!(!run.0.join("a.png").exists());
 }
+
+// @S12
+#[test]
+fn every_zoom_step_renders() {
+    let run = Run::new();
+    for scale in [1, 2, 8, 32, 128] {
+        let json = run.map(
+            3,
+            &[
+                "--layers",
+                "slime",
+                "--scale",
+                &scale.to_string(),
+                "--size",
+                "16x16",
+                "--center",
+                "0,0",
+                "--out",
+                "a.png",
+            ],
+        );
+        assert_eq!(json["scale"].as_i64(), Some(scale), "scale {scale}");
+        // Slime chunks are left out above scale 16.
+        assert_eq!(
+            json["slime"]["chunks"].is_null(),
+            scale > 16,
+            "scale {scale}"
+        );
+    }
+}
+
+// @S12
+#[test]
+fn zoom_step_rejects_other_scales() {
+    let run = Run::new();
+    for bad in ["3", "0", "512"] {
+        let err = run.fails(3, &["--scale", bad, "--out", "a.png"]);
+        assert_eq!(
+            err.trim(),
+            "invalid --scale: use 1, 2, 4, 8, 16, 32, 64, 128 or 256",
+            "{bad}"
+        );
+    }
+}
+
+// @S12
+#[test]
+fn dense_layers_are_null_at_the_new_zoom_steps() {
+    let run = Run::new();
+    let json = run.map(
+        3,
+        &[
+            "--layers", "monument", "--scale", "32", "--size", "8x8", "--out", "a.png",
+        ],
+    );
+    assert!(json["monuments"].is_null() && json["monument_afk"].is_null());
+    let json = run.map(
+        3,
+        &[
+            "--dimension",
+            "nether",
+            "--layers",
+            "fortress",
+            "--scale",
+            "8",
+            "--size",
+            "8x8",
+            "--out",
+            "a.png",
+        ],
+    );
+    assert!(json["fortress"].is_null());
+}
+
+// @S12
+#[test]
+fn fortress_pieces_name_their_start() {
+    let run = Run::new();
+    let json = run.map(
+        0,
+        &[
+            "--dimension",
+            "nether",
+            "--layers",
+            "fortress",
+            "--center",
+            "0,0",
+            "--size",
+            "256x256",
+            "--scale",
+            "4",
+            "--out",
+            "n.png",
+        ],
+    );
+    let pieces = json["fortress"].as_array().unwrap();
+    // Centre of each fortress's start piece, from the engine, whether or not it is in view.
+    let nether = Nether::new(0);
+    let mut starts = Vec::new();
+    for rx in -6..6 {
+        for rz in -6..6 {
+            let (cx, cz) = COMPLEX.chunk_in_region(0, rx, rz);
+            if nether.is_fortress(cx, cz) {
+                let first = &nether::placed_pieces(0, cx, cz)[0];
+                starts.push([
+                    (first.min[0] + first.max[0]) / 2,
+                    (first.min[2] + first.max[2]) / 2,
+                ]);
+            }
+        }
+    }
+    assert!(!pieces.is_empty());
+    for p in pieces {
+        let start = [
+            p["start"][0].as_i64().unwrap(),
+            p["start"][1].as_i64().unwrap(),
+        ];
+        assert!(starts.contains(&start), "{p}");
+    }
+}

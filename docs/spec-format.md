@@ -64,7 +64,7 @@ Flags, all optional except `--version` and `--seed`:
 | `--version V`, `--seed S` | required | Supported version; signed 64-bit seed |
 | `--center X,Z` | `0,0` | Block at the center of the view |
 | `--size WxH` | `512x512` | Pixels; each side `1..=4096` |
-| `--scale S` | `16` | Blocks per pixel: `4`, `16`, `64`, or `256` |
+| `--scale S` | `16` | Blocks per pixel: `1`, `2`, `4`, `8`, `16`, `32`, `64`, `128`, or `256`. Below 4 several pixels share one biome quart (4 blocks) |
 | `--y Y` | `64` | Block height the biome is sampled at |
 | `--out PATH` | `out/<YYYYMMDD-HHMMSS>-map-<seed>/map.png` | `.png` (8-bit RGB) or `.ppm` (P6); parent folders are created |
 | `--ids PATH` | none | Also write raw biome ids: w*h bytes, one u8 per pixel, row 0 north. Stdout JSON then adds "biomes": {"<id>": "<name>"} for ids in the grid |
@@ -81,14 +81,14 @@ With `--layers`, these keys follow (after `biomes` when `--ids` is set), only fo
 
 | Layer | Key | Value |
 | :--- | :--- | :--- |
-| `slime` | `slime` | `{"chunks": [[cx,cz],...] or null, "afk": {"x","z","count"}}`. `chunks` lists every slime chunk touching the view, `null` at scale 64 or 256. `afk` is `best_cluster` over the view centre with radius `min(w,h)/2 * scale` (at least 6); `count` is slime chunks whose centre is within 128 blocks. With `--afk slime:X,Z` the point is scored as given |
+| `slime` | `slime` | `{"chunks": [[cx,cz],...] or null, "afk": {"x","z","count"}}`. `chunks` lists every slime chunk touching the view, `null` above scale 16. `afk` is `best_cluster` over the view centre with radius `min(w,h)/2 * scale` (at least 6); `count` is slime chunks whose centre is within 128 blocks. With `--afk slime:X,Z` the point is scored as given |
 | `monument` | `monuments`, `monument_afk` | `monuments`: viable monument centres whose 58x58 footprint (centre -29..+28) touches the view. `monument_afk`: `{"x","z","area","count"}` or `null` with none in view. `area` is footprint columns within 128 blocks of the point (max 13456 for four, 3364 for one; the 24 sphere is ignored); the search takes monuments within 128 blocks of the view; `count` is the monuments that contribute |
 | `hut` | `hut_afk`, `hut_boxes` | `hut_afk`: `{"x","y","z","blocks"}` or `null`: the best spawnable-block count over every 2 to 4 huts in view that can share a 128 sphere (hut height from the terrain sampler). With `--afk hut:X,Z` only the height is searched. `hut_boxes`: `[[x0,y0,z0,x1,y1,z1],...]`, one per entry of `huts` in the same order, the inclusive hut box (7x9 or 9x7 in x and z, whichever way the hut faces) from the same terrain sampler |
-| `fortress` | `fortress` | `[{"kind","group","box":[x0,y0,z0,x1,y1,z1]},...]`: pieces touching the view, `kind` in snake case, `group` one of `crossroads` (start, crossing), `bridge` (bridge, stairs, entrance, room), `spawner` (throne), `wart` (wart_room), `corridor` (the rest); end pieces are left out |
+| `fortress` | `fortress` | `[{"kind","group","box":[x0,y0,z0,x1,y1,z1],"start":[x,z]},...]`: pieces touching the view, `start` the block x,z at the centre of that fortress's start piece (the same for every piece of one fortress), `kind` in snake case, `group` one of `crossroads` (start, crossing), `bridge` (bridge, stairs, entrance, room), `spawner` (throne), `wart` (wart_room), `corridor` (the rest); end pieces are left out |
 
 Errors: one line on stderr, exit 2, checked in command-line order (first bad argument wins):
 
-- `invalid --scale: use 4, 16, 64 or 256`
+- `invalid --scale: use 1, 2, 4, 8, 16, 32, 64, 128 or 256`
 - `invalid --size: each side 1..=4096`
 - `unsupported version "<V>"`
 - `invalid --out: use .png or .ppm`
