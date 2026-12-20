@@ -86,7 +86,7 @@ class TallyTests(unittest.TestCase):
     def test_bad_compression(self):
         write_regions(self.region, {(0, 0): (4, chunk())})
         error = self.tally([dict(x=0, z=0, size=1)], code=2)
-        self.assertEqual(error, f"tally: unsupported compression 4 in {self.region}/r.0.0.mca\n")
+        self.assertEqual(error, f"tally: unsupported compression 4 in {self.region / 'r.0.0.mca'}\n")
 
     def test_system_temp_directory(self):
         self.assertEqual(self.region.parent, Path(tempfile.gettempdir()))
@@ -103,7 +103,7 @@ class TallyTests(unittest.TestCase):
     def test_missing_external_chunk(self):
         write_regions(self.region, {(-33, 35): (130, None)})
         error = self.tally([dict(x=-528, z=560, size=1)], code=2)
-        self.assertEqual(error, f"tally: missing external chunk {self.region}/c.-33.35.mcc\n")
+        self.assertEqual(error, f"tally: missing external chunk {self.region / 'c.-33.35.mcc'}\n")
 
     def test_y_range(self):
         for lo, hi in [(-65, 0), (0, 320), (1, 0), (-66, -65), (320, 321)]:
