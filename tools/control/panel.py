@@ -710,6 +710,7 @@ class Panel:
         self.map_seed.delete(0,"end")
         self.map_seed.insert(0,str(seed))
         self.map = dict(seed=seed,version=self.map_version.get().strip(),centre=centre,scale=16,markers=markers)
+        self.shown = None
         self.render_map()
 
     def open_row_map(self):
