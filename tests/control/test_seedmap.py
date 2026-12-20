@@ -14,7 +14,13 @@ class SeedMapTest(unittest.TestCase):
                                 "--center", "100,-200", "--size", "640x480", "--scale", "16",
                                 "--out", "map.png", "--ids", "ids.bin", "--no-huts"])
 
-    def test_result_reads_last_stdout_line(self):
+    def test_map_command_with_huts_and_no_ids(self):
+        args = seedmap.command("engine", "1.21.4", 123, (100, -200), (640, 480), 16, "map.png", huts=True)
+        self.assertEqual(args, ["engine", "map", "--version", "1.21.4", "--seed", "123",
+                                "--center", "100,-200", "--size", "640x480", "--scale", "16",
+                                "--out", "map.png"])
+
+    def test_result_reads_one_json_line(self):
         out = '{"path":"m.png","huts":[[1,2]],"biomes":{"6":"swamp"}}\n'
         self.assertEqual(seedmap.parse_result(out),
                          {"path": "m.png", "huts": [[1, 2]], "biomes": {"6": "swamp"}})

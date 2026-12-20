@@ -691,7 +691,9 @@ class Panel:
         ttk.Button(bar,text="−",width=3,command=lambda:self.zoom_map(1)).pack(side="right")
         self.map_status = ttk.Label(page,text="輸入種子後按顯示，或在命中紀錄按在地圖開啟",style="Note.TLabel")
         self.map_status.pack(side="bottom",fill="x",pady=(6,0))
-        self.map_legend = ttk.Frame(page)
+        # Fixed width: the legend's content must not resize the canvas beside it.
+        self.map_legend = ttk.Frame(page,width=170)
+        self.map_legend.pack_propagate(False)
         self.map_legend.pack(side="right",fill="y",padx=(8,0))
         self.map_canvas = tk.Canvas(page,background="black",highlightthickness=0,width=640,height=480)
         self.map_canvas.pack(fill="both",expand=True)
@@ -799,7 +801,8 @@ class Panel:
         w = s["size"][0]
         for name, biome_id, _ in seedmap.legend(s["ids"], s["names"]):
             i = s["ids"].index(biome_id)
-            colour = "#%02x%02x%02x" % self.map_photo.get(i % w, i // w)
+            rgb = self.root.tk.splitlist(self.map_photo.get(i % w, i // w))
+            colour = "#%02x%02x%02x" % tuple(int(v) for v in rgb)
             row = ttk.Frame(self.map_legend)
             row.pack(anchor="w",fill="x")
             tk.Label(row,background=colour,width=2).pack(side="left",padx=(0,6))
@@ -850,14 +853,27 @@ class Panel:
             self.render_map()
 
     def save_map(self):
-        if self.map_file is None:
+        if self.shown is None:
             return
         path = filedialog.asksaveasfilename(defaultextension=".png",filetypes=[("PNG 圖片","*.png")])
-        if path:
+        if not path:
+            return
+        if not self.map_structures.get():
             try:
                 shutil.copyfile(self.map_file,path)
             except OSError as exc:
                 self.error(exc)
+            return
+        # The shown PNG was drawn with --no-huts, so ticked structures need one more engine run.
+        s = self.shown
+        args = seedmap.command(runner.ENGINE, s["version"], s["seed"], s["centre"], s["size"], s["scale"], path, huts=True)
+        try:
+            proc = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if proc.returncode:
+                raise ValueError(proc.stderr.decode(errors="replace").strip() or str(proc.returncode))
+        except (OSError, ValueError) as exc:
+            self.map_status.config(text=str(exc))
 
     def copy_seed(self):
         sel = self.history.selection()
@@ -1117,7 +1133,11 @@ class Panel:
                 self.map_canvas.delete("all")
                 for child in self.map_legend.winfo_children():
                     child.destroy()
-                self.map_photo = self.map_file = self.shown = None
+                if self.map_file:
+                    Path(self.map_file).unlink(missing_ok=True)
+                if self.map_ids_file:
+                    Path(self.map_ids_file).unlink(missing_ok=True)
+                self.map_photo = self.map_file = self.map_ids_file = self.shown = None
                 self.map_status.config(text=text)
 
     def tick(self):

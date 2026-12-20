@@ -7,17 +7,19 @@ import model
 SCALES = (4, 16, 64, 256)
 
 
-def command(engine, version, seed, centre, size, scale, out, ids):
+def command(engine, version, seed, centre, size, scale, out, ids=None, huts=False):
     x, z = centre
     w, h = size
-    return [engine, "map", "--version", version, "--seed", str(seed), "--center", f"{x},{z}",
-            "--size", f"{w}x{h}", "--scale", str(scale), "--out", out,
-            "--ids", ids, "--no-huts"]
+    args = [engine, "map", "--version", version, "--seed", str(seed), "--center", f"{x},{z}",
+            "--size", f"{w}x{h}", "--scale", str(scale), "--out", out]
+    if ids is not None:
+        args += ["--ids", ids]
+    return args if huts else args + ["--no-huts"]
 
 
 def parse_result(stdout):
-    """The engine's last stdout line: huts, and biome names when --ids was given."""
-    return json.loads(stdout.strip().splitlines()[-1])
+    """The engine's stdout: one JSON line; warnings go to stderr."""
+    return json.loads(stdout)
 
 
 def biome_at(ids, w, px, py):
