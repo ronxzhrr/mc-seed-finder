@@ -106,7 +106,7 @@ def svg(split, gap, size, bg):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", choices=["x", "z"], default="x")
+    ap.add_argument("--split", choices=["x", "z"], default="z")
     ap.add_argument("--gap", type=float, default=1.0)
     ap.add_argument("--size", type=int, default=1024)
     ap.add_argument("--bg", action="store_true")
