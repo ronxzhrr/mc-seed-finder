@@ -25,6 +25,16 @@ def demo():
 
 
 class Control(unittest.TestCase):
+    def test_data_home(self):
+        code = "import sys; sys.path.insert(0, '.'); import model; c = model.defaults(); print(c['output']); print(c['worlds'])"
+        run = lambda env: subprocess.run([sys.executable, "-I", "-c", code], cwd=ROOT/"tools/control",
+                                         env=env, capture_output=True, text=True, check=True).stdout.splitlines()
+        env = {k: v for k, v in os.environ.items() if k != "SEED_FINDER_HOME"}
+        self.assertEqual(run(env), [str(ROOT/"out"/"control"), str(ROOT/"out"/"worlds")])
+        with tempfile.TemporaryDirectory() as home:
+            self.assertEqual(run({**env, "SEED_FINDER_HOME": home}),
+                             [str(Path(home)/"control"), str(Path(home)/"worlds")])
+
     def test_weights(self):
         c = demo()
         r = c["rules"]

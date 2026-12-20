@@ -1,9 +1,12 @@
 """Versioned dashboard profile. A weight never changes search eligibility."""
 import json
 import math
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# The macOS app sets SEED_FINDER_HOME because its bundle is read-only.
+DATA = Path(os.environ.get("SEED_FINDER_HOME") or ROOT/"out")
 # Core god-seed targets (Tier 1 -> Tier 2 -> Tier 3) first, then secondary filters.
 NAMES = dict(low="低 Y 女巫小屋", trial="試煉密室", fortress="地獄堡壘",
              witch="女巫小屋群聚", monument="深海神殿群聚",
@@ -240,7 +243,7 @@ def defaults():
                    minimum=0.0, target=95.0, primary="trial", strategy="exact", top=10,
                    scope_mode="rarity", scope_tier="standard", scope_x=0, scope_z=0,
                    scope_radius=2048,
-                   output=str(ROOT/"out"/"control"), worlds=str(ROOT/"out"/"worlds"),
+                   output=str(DATA/"control"), worlds=str(DATA/"worlds"),
                    generate=False, jar="", java="java", xmx="4G", detail_timeout=300,
                    rules=rules, grades={label:float(n) for n,label in GRADES if n})
     return apply_scope(profile)

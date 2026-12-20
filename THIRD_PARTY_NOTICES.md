@@ -74,3 +74,20 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## macOS app bundle (`SeedFinder.app`)
+
+The macOS disk image embeds an unmodified CPython build from [python-build-standalone](https://github.com/astral-sh/python-build-standalone) (MPL-2.0 build scripts; the binaries keep their upstream licenses). Its license files ship inside the app under `Contents/Resources/python/`.
+
+| Component | License |
+|---|---|
+| CPython | PSF License 2.0 (`python/lib/python3.*/LICENSE.txt`) |
+| Tcl/Tk | Tcl/Tk license (BSD-style) |
+| OpenSSL | Apache-2.0 |
+| SQLite | Public domain |
+| libffi, expat, ncurses | MIT |
+| libedit, mpdecimal, bzip2 | BSD-style |
+| xz | 0BSD |
+| zlib | zlib license |
