@@ -24,7 +24,10 @@ cp "$src"/tools/stagec/*.py "$res/app/tools/stagec/"
 # panel.py looks for the engine where a repo build puts it; the GPU helper sits beside it.
 cp "$bins/mc-seed-finder" "$res/app/target/release/"
 [ ! -f "$bins/monument-quads-metal" ] || cp "$bins/monument-quads-metal" "$res/app/target/release/"
-cp "$src/LICENSE" "$src/THIRD_PARTY_NOTICES.md" "$res/"
+cp "$src/LICENSE" "$src/THIRD_PARTY_NOTICES.md" "$src/assets/logo/SeedFinder.icns" "$res/"
+# panel.py sets the window icon from the repo path.
+mkdir -p "$res/app/assets/logo"
+cp "$src/assets/logo/icon-256.png" "$res/app/assets/logo/"
 
 cat >"$app/Contents/MacOS/SeedFinder" <<'EOF'
 #!/bin/sh
@@ -44,6 +47,7 @@ cat >"$app/Contents/Info.plist" <<EOF
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>SeedFinder</string>
+  <key>CFBundleIconFile</key><string>SeedFinder</string>
   <key>CFBundleIdentifier</key><string>io.github.ronxzhrr.mc-seed-finder</string>
   <key>CFBundleName</key><string>SeedFinder</string>
   <key>CFBundlePackageType</key><string>APPL</string>
