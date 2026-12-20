@@ -137,6 +137,21 @@ fn scan(
     best.map(|(Reverse(chunks), _, x, z)| (x, z, chunks))
 }
 
+/// Slime chunks whose centre is within 128 blocks of a player at block (`x`, `z`), as `best_cluster` counts.
+pub fn cluster_at(seed: i64, [x, z]: [i32; 2]) -> u32 {
+    let near = |v: i32| (v - 136).div_euclid(16)..=(v + 136).div_euclid(16);
+    let mut count = 0;
+    for cx in near(x) {
+        for cz in near(z) {
+            let d = |c: i32, p: i32| i64::from(c) * 16 + 8 - i64::from(p);
+            if d(cx, x).pow(2) + d(cz, z).pow(2) <= 128 * 128 && is_slime_chunk(seed, cx, cz) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct SlimeCluster {
     pub center: [i32; 2],

@@ -700,6 +700,59 @@ pub fn huts_in(seed: i64, tree: Option<Tree>, area: Area) -> Vec<[i32; 2]> {
     huts
 }
 
+/// Best AFK spot over the 2 to 4 huts of `huts` (origins from [`huts_in`]) that can share one 128
+/// sphere: ([x, y, z], spawnable blocks). With `at` the player stands at that block column and only
+/// the height is searched. None when no two huts are within reach of each other.
+pub fn hut_afk(seed: i64, huts: &[[i32; 2]], at: Option<[i32; 2]>) -> Option<([i32; 3], u32)> {
+    let sampler = lowy::Sampler::new(seed, lowy::Version::V1_21);
+    let boxes: Vec<[[i32; 3]; 2]> = huts
+        .iter()
+        .map(|&[x, z]| sampler.phase2(x, z).hut_box([x, z]))
+        .collect();
+    // Two boxes can share a sphere only when their nearest blocks are at most 256 apart.
+    let near = |a: &[[i32; 3]; 2], b: &[[i32; 3]; 2]| {
+        let gap = |i: usize| {
+            i64::from(a[0][i] - b[1][i])
+                .max(i64::from(b[0][i] - a[1][i]))
+                .max(0)
+        };
+        gap(0).pow(2) + gap(1).pow(2) + gap(2).pow(2) <= 256 * 256
+    };
+    fn grow(
+        boxes: &[[[i32; 3]; 2]],
+        near: &dyn Fn(&[[i32; 3]; 2], &[[i32; 3]; 2]) -> bool,
+        chosen: &mut Vec<usize>,
+        visit: &mut dyn FnMut(&[usize]),
+    ) {
+        if chosen.len() >= 2 {
+            visit(chosen);
+        }
+        if chosen.len() == 4 {
+            return;
+        }
+        let start = chosen.last().map_or(0, |&last| last + 1);
+        for i in start..boxes.len() {
+            if chosen.iter().all(|&j| near(&boxes[j], &boxes[i])) {
+                chosen.push(i);
+                grow(boxes, near, chosen, visit);
+                chosen.pop();
+            }
+        }
+    }
+    let mut best: Option<([i32; 3], u32)> = None;
+    grow(&boxes, &near, &mut Vec::new(), &mut |group| {
+        let group: Vec<_> = group.iter().map(|&i| boxes[i]).collect();
+        let (blocks, point) = match at {
+            Some(column) => afk::volume_at(&group, column),
+            None => afk::subset_volume(&group),
+        };
+        if best.is_none_or(|(_, b)| blocks > b) {
+            best = Some((point, blocks));
+        }
+    });
+    best
+}
+
 struct Structure {
     area: Area,
     tree: Option<Tree>,

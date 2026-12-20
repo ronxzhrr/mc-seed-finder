@@ -15,7 +15,7 @@ pub fn spawn_volume(boxes: &[[[i32; 3]; 2]; 4]) -> (u32, [i32; 3]) {
     subset_volume(boxes)
 }
 
-pub(crate) fn subset_volume(boxes: &[Bounds]) -> (u32, Point) {
+pub fn subset_volume(boxes: &[Bounds]) -> (u32, Point) {
     debug_assert!((2..=4).contains(&boxes.len()));
     // Outside this cell every block is farther than 128 on at least one axis.
     let mut lo = boxes[0][0];
@@ -31,6 +31,22 @@ pub(crate) fn subset_volume(boxes: &[Bounds]) -> (u32, Point) {
     let lo = lo.map(|v| v.saturating_sub(RADIUS));
     let hi = hi.map(|v| v.saturating_add(RADIUS));
     search(boxes, [lo, hi], &mut best);
+    best
+}
+
+/// Like [`subset_volume`] for a player fixed at block column (`x`, `z`): only the height is searched.
+/// A score of 0 reports the middle of the height range.
+pub fn volume_at(boxes: &[Bounds], [x, z]: [i32; 2]) -> (u32, Point) {
+    debug_assert!((2..=4).contains(&boxes.len()));
+    let lo = boxes.iter().map(|b| b[0][1]).min().unwrap();
+    let hi = boxes.iter().map(|b| b[1][1]).max().unwrap();
+    let mut best = (0, [x, lo.midpoint(hi), z]);
+    for y in lo.saturating_sub(RADIUS)..=hi.saturating_add(RADIUS) {
+        let score = upper_bound(boxes, [[x, y, z]; 2]);
+        if score > best.0 {
+            best = (score, [x, y, z]);
+        }
+    }
     best
 }
 

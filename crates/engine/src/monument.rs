@@ -51,6 +51,116 @@ pub fn viable(noise: &Noise, tree: Tree, center: [i32; 2]) -> bool {
         && area_viable(noise, tree, center)
 }
 
+/// Viable monument centres whose 58x58 footprint (centre -29..=+28) touches the inclusive `area`, sorted.
+pub fn monuments_in(seed: i64, tree: Tree, area: spec::Area) -> Vec<[i32; 2]> {
+    let region = |v: i32, edge: i32| {
+        (i64::from(v) + i64::from(edge)).div_euclid(i64::from(REGION_BLOCKS)) as i32
+    };
+    let noise = Noise::new(seed);
+    let mut out = Vec::new();
+    for rx in region(area.min[0], -29)..=region(area.max[0], 28) {
+        for rz in region(area.min[1], -29)..=region(area.max[1], 28) {
+            let c @ [x, z] = monument(seed, rx, rz);
+            let touches = |v: i32, axis: usize| {
+                i64::from(v) - 29 <= i64::from(area.max[axis])
+                    && i64::from(v) + 28 >= i64::from(area.min[axis])
+            };
+            if touches(x, 0) && touches(z, 1) && viable(&noise, tree, c) {
+                out.push(c);
+            }
+        }
+    }
+    out.sort_unstable();
+    out
+}
+
+/// Half-width of a monument footprint; columns run `c - 29 ..= c + 28`.
+const HALF: i64 = 29;
+
+/// Footprint columns of `centres` within 128 blocks of a player at block (`p`). A column and the
+/// player are both block centres, so the distance is the integer difference of block coordinates.
+/// The 24 sphere is ignored (the player AFKs far above), so four footprints in reach score 4 * 58 * 58.
+pub fn afk_score(centres: &[[i32; 2]], p: [i32; 2]) -> u32 {
+    const R2: i64 = 128 * 128;
+    let mut total = 0;
+    for &[cx, cz] in centres {
+        let (cx, cz) = (i64::from(cx), i64::from(cz));
+        for z in cz - HALF..cz + HALF {
+            let dz = z - i64::from(p[1]);
+            if dz * dz > R2 {
+                continue;
+            }
+            let half = (R2 - dz * dz).isqrt();
+            let lo = (cx - HALF).max(i64::from(p[0]) - half);
+            let hi = (cx + HALF - 1).min(i64::from(p[0]) + half);
+            total += (hi - lo + 1).max(0) as u32;
+        }
+    }
+    total
+}
+
+/// Best AFK block for `centres`: (columns in reach, point). Searches every integer point in the
+/// bounding box of the footprints (a point outside it is never better than its clamp). Ties go to the
+/// point nearest the box centre, then lowest (x, z). Footprints that cannot share a 128 disc are
+/// searched apart; equal groups tie to the lowest (x, z).
+pub fn afk_area(centres: &[[i32; 2]]) -> (u32, [i32; 2]) {
+    // Two footprints reach one disc only if centres are within 2 * (128 + 29 * sqrt 2) < 339.
+    let near = |a: [i32; 2], b: [i32; 2]| {
+        (i64::from(a[0]) - i64::from(b[0])).pow(2) + (i64::from(a[1]) - i64::from(b[1])).pow(2)
+            <= 339 * 339
+    };
+    let mut group = vec![usize::MAX; centres.len()];
+    let mut best = (0, [0, 0]);
+    for start in 0..centres.len() {
+        if group[start] != usize::MAX {
+            continue;
+        }
+        let mut members = vec![start];
+        group[start] = start;
+        let mut next = 0;
+        while next < members.len() {
+            let a = centres[members[next]];
+            next += 1;
+            for j in 0..centres.len() {
+                if group[j] == usize::MAX && near(a, centres[j]) {
+                    group[j] = start;
+                    members.push(j);
+                }
+            }
+        }
+        let part: Vec<_> = members.iter().map(|&i| centres[i]).collect();
+        let found = search_group(&part);
+        if found.0 > best.0 || (found.0 == best.0 && found.1 < best.1) {
+            best = found;
+        }
+    }
+    best
+}
+
+fn search_group(centres: &[[i32; 2]]) -> (u32, [i32; 2]) {
+    let span = |axis: usize| {
+        let lo = centres.iter().map(|c| c[axis]).min().unwrap() - HALF as i32;
+        let hi = centres.iter().map(|c| c[axis]).max().unwrap() + HALF as i32 - 1;
+        (lo, hi)
+    };
+    let ((x0, x1), (z0, z1)) = (span(0), span(1));
+    // Twice the box centre keeps odd spans exact.
+    let mid = [i64::from(x0) + i64::from(x1), i64::from(z0) + i64::from(z1)];
+    let mut best: Option<(std::cmp::Reverse<u32>, i64, [i32; 2])> = None;
+    for x in x0..=x1 {
+        for z in z0..=z1 {
+            let score = afk_score(centres, [x, z]);
+            let d2 = (2 * i64::from(x) - mid[0]).pow(2) + (2 * i64::from(z) - mid[1]).pow(2);
+            let key = (std::cmp::Reverse(score), d2, [x, z]);
+            if best.is_none_or(|b| key < b) {
+                best = Some(key);
+            }
+        }
+    }
+    let (std::cmp::Reverse(score), _, point) = best.unwrap();
+    (score, point)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
     L3,
@@ -280,6 +390,53 @@ mod tests {
             assert_eq!((radius * 100.0).round(), 12_800.0);
             assert_eq!(tier(radius), Some(Tier::L2));
         }
+    }
+
+    const TIGHT: [[i32; 2]; 4] = [[0, 0], [100, 0], [0, 100], [100, 100]];
+
+    #[test]
+    fn afk_area_counts_whole_footprints_in_reach() {
+        assert_eq!(afk_area(&TIGHT).0, 13456);
+        assert_eq!(afk_area(&TIGHT[..3]).0, 10092);
+        assert_eq!(afk_area(&TIGHT[..1]).0, 3364);
+        assert_eq!(afk_area(&[]), (0, [0, 0]));
+        // Whole box centre (49.5, 49.5): the nearest block, lowest (x, z) on the tie.
+        assert_eq!(afk_area(&TIGHT).1, [49, 49]);
+    }
+
+    #[test]
+    fn afk_area_matches_brute_force_over_columns() {
+        // Spread so the disc clips footprints; search a margin past the box too.
+        let centres = [[0, 0], [200, 0], [100, 50]];
+        let columns: Vec<[i32; 2]> = centres
+            .iter()
+            .flat_map(|&[cx, cz]| {
+                (cx - 29..cx + 29).flat_map(move |x| (cz - 29..cz + 29).map(move |z| [x, z]))
+            })
+            .collect();
+        let brute = |p: [i32; 2]| {
+            columns
+                .iter()
+                .filter(|c| (c[0] - p[0]).pow(2) + (c[1] - p[1]).pow(2) <= 128 * 128)
+                .count() as u32
+        };
+        let best = (-40..=240)
+            .flat_map(|x| (-40..=100).map(move |z| [x, z]))
+            .map(brute)
+            .max()
+            .unwrap();
+        let (area, point) = afk_area(&centres);
+        assert_eq!(area, best);
+        assert_eq!(brute(point), best);
+        assert!(best < 3 * 3364 && best > 2 * 3364);
+    }
+
+    #[test]
+    fn afk_area_splits_distant_groups() {
+        let mut centres = TIGHT.to_vec();
+        centres.extend([[5000, 0], [5100, 0], [5000, 100]]);
+        assert_eq!(afk_area(&centres), (13456, [49, 49]));
+        assert_eq!(afk_score(&centres, [5049, 49]), 10092);
     }
 
     #[test]

@@ -71,6 +71,30 @@ pub fn biomes(seed: i64, tree: Tree, view: &View) -> Vec<Biome> {
     out
 }
 
+/// Cubiomes ids (and `COLOURS` rows) of the five Nether biomes.
+pub const NETHER_BIOMES: [(u8, &str); 5] = [
+    (8, "nether_wastes"),
+    (170, "soul_sand_valley"),
+    (171, "crimson_forest"),
+    (172, "warped_forest"),
+    (173, "basalt_deltas"),
+];
+
+/// Nether biome at each pixel, laid out like [`biomes`]; the view's `y` is ignored.
+pub fn nether_biomes(seed: i64, view: &View) -> Vec<Biome> {
+    let nether = nether::Nether::new(seed);
+    let (s, w) = (view.scale, view.w as usize);
+    let mut out = vec![Biome(0); w * view.h as usize];
+    out.par_chunks_mut(w).enumerate().for_each(|(j, row)| {
+        let qz = quart(view.z0, s, j);
+        for (i, pixel) in row.iter_mut().enumerate() {
+            let name = nether.biome(quart(view.x0, s, i), qz);
+            *pixel = Biome(NETHER_BIOMES.iter().find(|(_, n)| *n == name).unwrap().0);
+        }
+    });
+    out
+}
+
 /// Quart index at the centre of pixel `k` along an axis that starts at `origin`.
 pub fn quart(origin: i32, scale: i32, k: usize) -> i32 {
     (origin / scale + k as i32) * (scale / 4) + (scale / 4) / 2

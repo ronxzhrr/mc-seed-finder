@@ -10,6 +10,7 @@ categories.workspace = true
 
 [dependencies]
 biome = { path = "../biome" }
+nether = { path = "../nether" }
 png = "=0.18.1"
 rayon = "1"
 
