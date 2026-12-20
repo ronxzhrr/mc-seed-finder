@@ -91,8 +91,8 @@ def centre(row):
     return next(iter(markers(row)), ("", 0, 0))[1:]
 
 
-# Map layer that scores the AFK point of a rule's hit (hut clusters, slime clusters, monument clusters).
-AFK_LAYER = dict(hut="hut", witch="hut", slime="slime", monument="monument")
+# Map layer that scores a rule's hit AFK point; only witch clusters carry an engine afk today.
+AFK_LAYER = dict(witch="hut")
 
 
 def afk_points(row):

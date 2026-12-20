@@ -71,7 +71,7 @@ Flags, all optional except `--version` and `--seed`:
 | `--no-huts` | off | Leave the hut markers out of the image; stdout huts is unchanged |
 | `--layers LIST` | none | Comma list of `hut`, `slime`, `monument`, `fortress`; adds the stdout keys below. The image is unchanged. `slime.chunks` is `null` above scale 16, `monuments` and `monument_afk` above scale 16, `fortress` above scale 4 |
 | `--dimension D` | `overworld` | `overworld` or `nether`. Nether colours the image from Nether biomes (`--ids` names them) and has no huts; it allows only the `fortress` layer |
-| `--afk LAYER:X,Z` | searched | Score one layer's AFK result (`LAYER` is `hut`, `slime` or `monument`) at this block column instead of searching; repeat for several layers, each once. Layers without one keep searching |
+| `--afk LAYER:X,Z` | searched | Score one layer's AFK result (`LAYER` is `hut`, `slime` or `monument`) at this block column instead of searching; repeat for several layers, each once. Layers without one keep searching; a point for a layer not in `--layers` is ignored |
 
 Each pixel shows the biome at its quart. Swamp huts that pass the swamp check and lie in the view get a black 3x3 marker (unless `--no-huts`). Row 0 is north.
 

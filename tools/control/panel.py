@@ -733,6 +733,9 @@ class Panel:
                 self.map["dimension"] = dimension
                 # An AFK point is an Overworld block; the Nether view does not score it.
                 self.map["afk"] = None
+                # Fortress pieces come back only at scale 4.
+                if dimension == "nether":
+                    self.map["scale"] = 4
             self.render_map()
 
     def open_map(self,seed,centre,markers,afk=None):

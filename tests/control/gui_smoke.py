@@ -129,10 +129,8 @@ def smoke():
         assert calls[-1]["dimension"] == "nether" and calls[-1]["layers"] == ("fortress",), calls[-1]
         # Overworld (-500, -700) is Nether (-63, -88); an AFK point is not carried over.
         assert app.map["centre"] == (-63, -88) and app.map["afk"] is None and not calls[-1]["afk"], calls[-1]
-        # Pieces only exist at scale 4: scale 16 says so, and zooming in fills the groups.
-        assert "放大才看得到地獄堡壘" in app.map_status.cget("text"), app.map_status.cget("text")
-        app.zoom_map(-1)
-        pump(root, lambda: app.shown["scale"] == 4)
+        # Pieces only exist at scale 4, so the switch opens the Nether there.
+        assert app.shown["scale"] == 4, app.shown["scale"]
         assert [w.cget("text") for w in app.map_layers.winfo_children()] == [t for _, t in panel.seedmap.FORTRESS_GROUPS]
         groups = {k for k, _ in panel.seedmap.FORTRESS_GROUPS}
         assert all(c.find_withtag("fortress:"+g) for g in groups), "a fortress group has no boxes"
@@ -142,6 +140,9 @@ def smoke():
         assert state("fortress:corridor") == {"hidden"}
         assert all(state("fortress:"+g) == {"normal"} for g in groups-{"corridor"})
         assert app.map_request == requests
+        app.zoom_map(1)
+        pump(root, lambda: app.shown["scale"] == 16)
+        assert "放大才看得到地獄堡壘" in app.map_status.cget("text"), app.map_status.cget("text")
         app.map_dim.set("overworld")
         app.switch_dimension()
         pump(root, lambda: app.shown["dimension"] == "overworld")

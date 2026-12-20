@@ -82,16 +82,14 @@ class SeedMapTest(unittest.TestCase):
         self.assertEqual(seedmap.markers(row), [("hut", 120, -340)])
 
     def test_afk_points_pair_each_rule_with_its_layer(self):
-        row = {"afks": {"witch": [-1824, 47, 304], "slime": [8, 70, -16], "monument": [10, 20, 30]}}
-        self.assertEqual(seedmap.afk_points(row),
-                         {"hut": (-1824, 304), "slime": (8, -16), "monument": (10, 30)})
-        self.assertEqual(seedmap.afk_points({"afks": {"witch": [1, 2, 3], "hut": [4, 5, 6]}}), {"hut": (1, 3)})
+        row = {"afks": {"witch": [-1824, 47, 304]}}
+        self.assertEqual(seedmap.afk_points(row), {"hut": (-1824, 304)})
 
     def test_afk_points_skip_unknown_rules_and_old_rows(self):
         self.assertEqual(seedmap.afk_points({"seed": 7}), {})
         self.assertEqual(seedmap.afk_points({"afks": None}), {})
         # trial and low Y hits have no layer; a point without all three coordinates is no engine point
-        self.assertEqual(seedmap.afk_points({"afks": {"trial": [1, 2, 3], "witch": [1, 2], "slime": None}}), {})
+        self.assertEqual(seedmap.afk_points({"afks": {"trial": [1, 2, 3], "witch": [1, 2]}}), {})
 
     def test_view_centre_follows_the_dimension(self):
         self.assertEqual(seedmap.convert_centre((-500, -700), "nether"), (-63, -88))
