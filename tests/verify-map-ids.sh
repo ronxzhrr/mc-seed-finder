@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 cargo build --release --locked -p mc-seed-finder
+cargo test --locked --release -p mc-seed-finder --test map_ids
 dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 target/release/mc-seed-finder map --version 1.21.4 --seed 0 --center 0,0 --size 512x512 --scale 16 \

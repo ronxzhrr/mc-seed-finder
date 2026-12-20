@@ -67,8 +67,10 @@ Flags, all optional except `--version` and `--seed`:
 | `--scale S` | `16` | Blocks per pixel: `4`, `16`, `64`, or `256` |
 | `--y Y` | `64` | Block height the biome is sampled at |
 | `--out PATH` | `out/<YYYYMMDD-HHMMSS>-map-<seed>/map.png` | `.png` (8-bit RGB) or `.ppm` (P6); parent folders are created |
+| `--ids PATH` | none | Also write raw biome ids: w*h bytes, one u8 per pixel, row 0 north. Stdout JSON then adds "biomes": {"<id>": "<name>"} for ids in the grid |
+| `--no-huts` | off | Leave the hut markers out of the image; stdout huts is unchanged |
 
-Each pixel shows the biome at its quart. Swamp huts that pass the swamp check and lie in the view get a black 3x3 marker. Row 0 is north.
+Each pixel shows the biome at its quart. Swamp huts that pass the swamp check and lie in the view get a black 3x3 marker (unless `--no-huts`). Row 0 is north.
 
 Output: one JSON line on stdout, keys in this order: `path`, `width`, `height`, `scale`, `x0`, `z0`, `y`, `huts` (`[[x,z],...]`, sorted by `x` then `z`). `x0` and `z0` are the view's north-west block. Exit 0.
 
