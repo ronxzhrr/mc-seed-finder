@@ -710,20 +710,24 @@ pub fn hut_afk(seed: i64, huts: &[[i32; 2]], at: Option<[i32; 2]>) -> Option<([i
         .map(|&[x, z]| sampler.phase2(x, z).hut_box([x, z]))
         .collect();
     // Two boxes can share a sphere only when their nearest blocks are at most 256 apart.
-    let near = |a: &[[i32; 3]; 2], b: &[[i32; 3]; 2]| {
-        let gap = |i: usize| {
-            i64::from(a[0][i] - b[1][i])
-                .max(i64::from(b[0][i] - a[1][i]))
-                .max(0)
-        };
-        gap(0).pow(2) + gap(1).pow(2) + gap(2).pow(2) <= 256 * 256
-    };
-    fn grow(
-        boxes: &[[[i32; 3]; 2]],
-        near: &dyn Fn(&[[i32; 3]; 2], &[[i32; 3]; 2]) -> bool,
-        chosen: &mut Vec<usize>,
-        visit: &mut dyn FnMut(&[usize]),
-    ) {
+    let near: Vec<Vec<bool>> = boxes
+        .iter()
+        .map(|a| {
+            boxes
+                .iter()
+                .map(|b| {
+                    let gap = |i: usize| {
+                        i64::from(a[0][i] - b[1][i])
+                            .max(i64::from(b[0][i] - a[1][i]))
+                            .max(0)
+                    };
+                    gap(0).pow(2) + gap(1).pow(2) + gap(2).pow(2) <= 256 * 256
+                })
+                .collect()
+        })
+        .collect();
+    // Extends `chosen` with higher indices that are near every member, visiting each group of 2 to 4.
+    fn grow(near: &[Vec<bool>], chosen: &mut Vec<usize>, visit: &mut dyn FnMut(&[usize])) {
         if chosen.len() >= 2 {
             visit(chosen);
         }
@@ -731,16 +735,16 @@ pub fn hut_afk(seed: i64, huts: &[[i32; 2]], at: Option<[i32; 2]>) -> Option<([i
             return;
         }
         let start = chosen.last().map_or(0, |&last| last + 1);
-        for i in start..boxes.len() {
-            if chosen.iter().all(|&j| near(&boxes[j], &boxes[i])) {
+        for i in start..near.len() {
+            if chosen.iter().all(|&j| near[j][i]) {
                 chosen.push(i);
-                grow(boxes, near, chosen, visit);
+                grow(near, chosen, visit);
                 chosen.pop();
             }
         }
     }
     let mut best: Option<([i32; 3], u32)> = None;
-    grow(&boxes, &near, &mut Vec::new(), &mut |group| {
+    grow(&near, &mut Vec::new(), &mut |group| {
         let group: Vec<_> = group.iter().map(|&i| boxes[i]).collect();
         let (blocks, point) = match at {
             Some(column) => afk::volume_at(&group, column),

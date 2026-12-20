@@ -1,5 +1,6 @@
 // Compile the pure geometry here so neither library needs the other.
 #[path = "../../engine/src/afk.rs"]
+#[allow(dead_code, reason = "this test uses only spawn_volume")]
 mod afk;
 
 use biome::{Biome, Noise, Tree};

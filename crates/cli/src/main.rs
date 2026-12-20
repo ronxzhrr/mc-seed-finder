@@ -1,3 +1,4 @@
+mod map_layers;
 mod pool;
 mod preset;
 mod rank;
@@ -281,6 +282,9 @@ fn run_map(args: &[String]) -> Result<(), String> {
     let mut out = None;
     let mut ids = None;
     let mut no_huts = false;
+    let mut layers = None;
+    let mut nether = false;
+    let mut afk = None;
     let mut args = args.iter();
     // Each flag is checked as it is read, so the first bad argument wins.
     while let Some(flag) = args.next() {
@@ -337,11 +341,34 @@ fn run_map(args: &[String]) -> Result<(), String> {
             }
             "--ids" => ids = Some(args.next().ok_or("missing --ids")?.clone()),
             "--no-huts" => no_huts = true,
+            "--layers" => {
+                layers = Some(map_layers::Layers::parse(
+                    args.next().ok_or("missing --layers")?,
+                )?);
+            }
+            "--dimension" => {
+                nether = match args.next().map(String::as_str) {
+                    Some("overworld") => false,
+                    Some("nether") => true,
+                    _ => return Err("invalid --dimension: use overworld or nether".into()),
+                };
+            }
+            "--afk" => {
+                afk = Some(
+                    args.next()
+                        .and_then(|v| parse_pair::<i32>(v, ','))
+                        .map(|(x, z)| [x, z])
+                        .ok_or("invalid --afk: use X,Z")?,
+                );
+            }
             _ => return Err(format!("unexpected argument {flag:?}")),
         }
     }
     let tree = tree.ok_or("missing --version")?;
     let seed = seed.ok_or("missing --seed")?;
+    if let Some(layers) = &layers {
+        layers.check(nether)?;
+    }
     let path = match out {
         Some(path) => path,
         None => map::default_out(seed)?,
@@ -350,8 +377,14 @@ fn run_map(args: &[String]) -> Result<(), String> {
     let view = map::View::centred(center.0, center.1, w, h, scale, y)?;
     let (min, max) = view.area()?;
     let area = Area { min, max };
-    let huts = engine::huts_in(seed, Some(tree), area);
-    let biomes = map::biomes(seed, tree, &view);
+    let (huts, biomes) = if nether {
+        (Vec::new(), map::nether_biomes(seed, &view))
+    } else {
+        (
+            engine::huts_in(seed, Some(tree), area),
+            map::biomes(seed, tree, &view),
+        )
+    };
     let drawn: &[[i32; 2]] = if no_huts { &[] } else { &huts };
     let rgb = map::rgb(&view, &biomes, drawn);
     let png = Path::new(&path).extension().and_then(|e| e.to_str()) == Some("png");
@@ -371,18 +404,30 @@ fn run_map(args: &[String]) -> Result<(), String> {
                 fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
             fs::write(ids_path, &grid).map_err(|e| e.to_string())?;
-            let present: BTreeMap<String, &str> = grid
-                .iter()
-                .map(|&id| (id.to_string(), Biome(id).name()))
-                .collect();
+            let name = |id: u8| {
+                if nether {
+                    map::NETHER_BIOMES
+                        .iter()
+                        .find(|(i, _)| *i == id)
+                        .map_or("unknown", |(_, n)| n)
+                } else {
+                    Biome(id).name()
+                }
+            };
+            let present: BTreeMap<String, &str> =
+                grid.iter().map(|&id| (id.to_string(), name(id))).collect();
             format!(r#","biomes":{}"#, json!(present))
         }
+        None => String::new(),
+    };
+    let layers = match &layers {
+        Some(layers) => layers.json(seed, tree, &view, &huts, afk)?,
         None => String::new(),
     };
     let mut stdout = io::stdout().lock();
     output(writeln!(
         stdout,
-        r#"{{"path":{},"width":{w},"height":{h},"scale":{scale},"x0":{},"z0":{},"y":{y},"huts":{}{names}}}"#,
+        r#"{{"path":{},"width":{w},"height":{h},"scale":{scale},"x0":{},"z0":{},"y":{y},"huts":{}{names}{layers}}}"#,
         json!(&path),
         view.x0,
         view.z0,
