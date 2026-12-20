@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"tools/control"))
@@ -79,6 +80,56 @@ class SeedMapTest(unittest.TestCase):
         row = {"seed": 123, "positions": {"hut": [120, -340]}}
         self.assertEqual(seedmap.centre(row), (120, -340))
         self.assertEqual(seedmap.markers(row), [("hut", 120, -340)])
+
+    def test_command_adds_layer_dimension_and_afk_args(self):
+        args = seedmap.command("engine", "1.21.4", 1, (0, 0), (64, 64), 16, "m.png",
+                               layers=("slime", "hut"), afk=(-8, 12))
+        self.assertEqual(args[args.index("--layers"):], ["--layers", "slime,hut", "--afk", "-8,12", "--no-huts"])
+        nether = seedmap.command("engine", "1.21.4", 1, (0, 0), (64, 64), 16, "m.png",
+                                 layers=("fortress",), dimension="nether")
+        self.assertEqual(nether[nether.index("--layers"):],
+                         ["--layers", "fortress", "--dimension", "nether", "--no-huts"])
+        plain = seedmap.command("engine", "1.21.4", 1, (0, 0), (64, 64), 16, "m.png", dimension="overworld")
+        self.assertNotIn("--dimension", plain)
+
+    def test_rects_in_pixels(self):
+        centre, size = (0, 0), (64, 64)  # scale 16: origin (-512, -512)
+        self.assertEqual(seedmap.chunk_rect(0, 0, centre, size, 16), (32, 32, 33, 33))
+        self.assertEqual(seedmap.chunk_rect(-1, 2, centre, size, 4), (28, 40, 32, 44))
+        # engine boxes have inclusive maxima: a 58-block monument spans 58 blocks
+        self.assertEqual(seedmap.box_rect([-29, 60, -29, 28, 90, 28], centre, size, 1), (3, 3, 61, 61))
+        self.assertEqual(seedmap.box_rect([0, 0, 0, 15, 5, 15], centre, size, 16), (32, 32, 33, 33))
+        self.assertEqual(seedmap.circle_box(0, 0, 128, centre, size, 16), (24, 24, 40, 40))
+        self.assertEqual(seedmap.circle_box(0, 0, 24, centre, size, 16), (30.5, 30.5, 33.5, 33.5))
+
+    def test_fortress_groups_are_ordered_with_zh_labels(self):
+        self.assertEqual(seedmap.FORTRESS_GROUPS,
+                         [("crossroads", "十字路口"), ("bridge", "橋"), ("spawner", "烈焰人生怪磚"),
+                          ("wart", "地獄疙瘩"), ("corridor", "走廊")])
+
+    def test_hidden_layers_names_null_data_only(self):
+        out = {"slime": {"chunks": None, "afk": {}}, "monuments": [], "monument_afk": None}
+        self.assertEqual(seedmap.hidden_layers(out, ("hut", "slime", "monument")), ["史萊姆區塊"])
+        out["monuments"] = None
+        self.assertEqual(seedmap.hidden_layers(out, ("hut", "slime", "monument")), ["史萊姆區塊", "海底神殿"])
+        self.assertEqual(seedmap.hidden_layers({"fortress": None}, ("fortress",)), ["地獄堡壘"])
+        self.assertEqual(seedmap.hidden_layers({"fortress": []}, ("fortress",)), [])
+        self.assertEqual(seedmap.hidden_layers(out, ()), [])
+
+    def test_slime_png_fills_chunk_pixels_with_alpha(self):
+        data = seedmap.slime_png([(0, 0), (-1, 2), (500, 500)], (0, 0), (64, 64), 16)
+        pos, chunks = 8, {}
+        while pos < len(data):
+            n = int.from_bytes(data[pos:pos+4], "big")
+            chunks[data[pos+4:pos+8]] = data[pos+8:pos+8+n]
+            pos += 12+n
+        self.assertEqual(chunks[b"IHDR"][:8], (64).to_bytes(4, "big")*2)
+        raw = zlib.decompress(chunks[b"IDAT"])
+        row = lambda y: raw[y*(64*4+1)+1:(y+1)*(64*4+1)]
+        self.assertEqual(row(32)[32*4:33*4], bytes((61, 220, 95, 110)))
+        self.assertEqual(row(32)[31*4:32*4], bytes(4))
+        self.assertEqual(row(34)[31*4:32*4], bytes((61, 220, 95, 110)))  # chunk (-1, 2)
+        self.assertEqual(sum(1 for y in range(64) for i in range(64) if row(y)[i*4+3]), 2)
 
 
 if __name__ == "__main__":

@@ -1,19 +1,33 @@
 """Pure view maths for the control panel's seed map. No tkinter here."""
 from collections import Counter
 import json
+import struct
+import zlib
 
 import model
 
 SCALES = (4, 16, 64, 256)
+FORTRESS_GROUPS = [("crossroads", "十字路口"), ("bridge", "橋"), ("spawner", "烈焰人生怪磚"),
+                   ("wart", "地獄疙瘩"), ("corridor", "走廊")]
+NULL_AT_SCALE = {"slime": ("史萊姆區塊", lambda r: (r.get("slime") or {}).get("chunks", 0)),
+                 "monument": ("海底神殿", lambda r: r.get("monuments", 0)),
+                 "fortress": ("地獄堡壘", lambda r: r.get("fortress", 0))}
 
 
-def command(engine, version, seed, centre, size, scale, out, ids=None, huts=False):
+def command(engine, version, seed, centre, size, scale, out, ids=None, huts=False,
+            layers=(), dimension="overworld", afk=None):
     x, z = centre
     w, h = size
     args = [engine, "map", "--version", version, "--seed", str(seed), "--center", f"{x},{z}",
             "--size", f"{w}x{h}", "--scale", str(scale), "--out", out]
     if ids is not None:
         args += ["--ids", ids]
+    if layers:
+        args += ["--layers", ",".join(layers)]
+    if dimension == "nether":
+        args += ["--dimension", "nether"]
+    if afk is not None:
+        args += ["--afk", f"{afk[0]},{afk[1]}"]
     return args if huts else args + ["--no-huts"]
 
 
@@ -75,3 +89,47 @@ def markers(row):
 def centre(row):
     """Where a hit opens: its first structure position, else the origin."""
     return next(iter(markers(row)), ("", 0, 0))[1:]
+
+
+def hidden_layers(stdout, layers):
+    """zh names of the asked layers the engine left out (null) because the view is too zoomed out."""
+    return [NULL_AT_SCALE[k][0] for k in layers if k in NULL_AT_SCALE and NULL_AT_SCALE[k][1](stdout) is None]
+
+
+def rect(x0, z0, x1, z1, centre, size, scale):
+    """Pixel box (left, top, right, bottom) of the block box x0..x1, z0..z1 (x1, z1 exclusive)."""
+    ox, oz = origin(centre, size, scale)
+    return (x0-ox)/scale, (z0-oz)/scale, (x1-ox)/scale, (z1-oz)/scale
+
+
+def chunk_rect(cx, cz, centre, size, scale):
+    return rect(cx*16, cz*16, cx*16+16, cz*16+16, centre, size, scale)
+
+
+def box_rect(box, centre, size, scale):
+    """Pixel box of an engine box [x0,y0,z0,x1,y1,z1], whose maxima are inclusive blocks."""
+    return rect(box[0], box[2], box[3]+1, box[5]+1, centre, size, scale)
+
+
+def circle_box(x, z, radius, centre, size, scale):
+    return rect(x-radius, z-radius, x+radius, z+radius, centre, size, scale)
+
+
+def slime_png(chunks, centre, size, scale, rgba=(61, 220, 95, 110)):
+    """RGBA PNG bytes of the view with each slime chunk filled; Tk blends the alpha over the map."""
+    w, h = size
+    px = bytearray(w*h*4)
+    for cx, cz in chunks:
+        l0, t0, r0, b0 = chunk_rect(cx, cz, centre, size, scale)
+        l, t = int(l0), int(t0)
+        r, b = l+max(round(r0-l0), 1), t+max(round(b0-t0), 1)
+        l, r, t, b = max(l, 0), min(r, w), max(t, 0), min(b, h)
+        if l < r:
+            for y in range(t, b):
+                px[(y*w+l)*4:(y*w+r)*4] = bytes(rgba)*(r-l)
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+    raw = b"".join(b"\0" + bytes(px[y*w*4:(y+1)*w*4]) for y in range(h))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
