@@ -26,8 +26,8 @@ def command(engine, version, seed, centre, size, scale, out, ids=None, huts=Fals
         args += ["--layers", ",".join(layers)]
     if dimension == "nether":
         args += ["--dimension", "nether"]
-    if afk is not None:
-        args += ["--afk", f"{afk[0]},{afk[1]}"]
+    for layer, (x, z) in sorted((afk or {}).items()):
+        args += ["--afk", f"{layer}:{x},{z}"]
     return args if huts else args + ["--no-huts"]
 
 
@@ -89,6 +89,25 @@ def markers(row):
 def centre(row):
     """Where a hit opens: its first structure position, else the origin."""
     return next(iter(markers(row)), ("", 0, 0))[1:]
+
+
+# Map layer that scores the AFK point of a rule's hit (hut clusters, slime clusters, monument clusters).
+AFK_LAYER = dict(hut="hut", witch="hut", slime="slime", monument="monument")
+
+
+def afk_points(row):
+    """{layer: (x, z)} for each hit rule with an engine AFK point [x, y, z] stored in the row."""
+    found = {}
+    for k, p in (row.get("afks") or {}).items():
+        if k in AFK_LAYER and AFK_LAYER[k] not in found and p and len(p) == 3:
+            found[AFK_LAYER[k]] = (p[0], p[2])
+    return found
+
+
+def convert_centre(centre, dimension):
+    """View centre in the dimension switched to: Nether blocks are Overworld blocks / 8, rounded down."""
+    x, z = centre
+    return (x//8, z//8) if dimension == "nether" else (x*8, z*8)
 
 
 def hidden_layers(stdout, layers):

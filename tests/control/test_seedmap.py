@@ -81,10 +81,30 @@ class SeedMapTest(unittest.TestCase):
         self.assertEqual(seedmap.centre(row), (120, -340))
         self.assertEqual(seedmap.markers(row), [("hut", 120, -340)])
 
+    def test_afk_points_pair_each_rule_with_its_layer(self):
+        row = {"afks": {"witch": [-1824, 47, 304], "slime": [8, 70, -16], "monument": [10, 20, 30]}}
+        self.assertEqual(seedmap.afk_points(row),
+                         {"hut": (-1824, 304), "slime": (8, -16), "monument": (10, 30)})
+        self.assertEqual(seedmap.afk_points({"afks": {"witch": [1, 2, 3], "hut": [4, 5, 6]}}), {"hut": (1, 3)})
+
+    def test_afk_points_skip_unknown_rules_and_old_rows(self):
+        self.assertEqual(seedmap.afk_points({"seed": 7}), {})
+        self.assertEqual(seedmap.afk_points({"afks": None}), {})
+        # trial and low Y hits have no layer; a point without all three coordinates is no engine point
+        self.assertEqual(seedmap.afk_points({"afks": {"trial": [1, 2, 3], "witch": [1, 2], "slime": None}}), {})
+
+    def test_view_centre_follows_the_dimension(self):
+        self.assertEqual(seedmap.convert_centre((-500, -700), "nether"), (-63, -88))
+        self.assertEqual(seedmap.convert_centre((-63, -88), "overworld"), (-504, -704))
+        self.assertEqual(seedmap.convert_centre((800, 16), "nether"), (100, 2))
+
     def test_command_adds_layer_dimension_and_afk_args(self):
         args = seedmap.command("engine", "1.21.4", 1, (0, 0), (64, 64), 16, "m.png",
-                               layers=("slime", "hut"), afk=(-8, 12))
-        self.assertEqual(args[args.index("--layers"):], ["--layers", "slime,hut", "--afk", "-8,12", "--no-huts"])
+                               layers=("slime", "hut"), afk={"slime": (-8, 12), "hut": (3, 4)})
+        self.assertEqual(args[args.index("--layers"):],
+                         ["--layers", "slime,hut", "--afk", "hut:3,4", "--afk", "slime:-8,12", "--no-huts"])
+        none = seedmap.command("engine", "1.21.4", 1, (0, 0), (64, 64), 16, "m.png", afk={})
+        self.assertNotIn("--afk", none)
         nether = seedmap.command("engine", "1.21.4", 1, (0, 0), (64, 64), 16, "m.png",
                                  layers=("fortress",), dimension="nether")
         self.assertEqual(nether[nether.index("--layers"):],

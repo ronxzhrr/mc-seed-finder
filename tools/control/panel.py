@@ -675,6 +675,7 @@ class Panel:
         self.map_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.map = self.shown = self.map_file = self.map_ids_file = self.map_photo = self.map_drag = None
         self.map_request = 0
+        self.map_proc = None
         bar = ttk.Frame(page)
         bar.pack(fill="x",pady=6)
         ttk.Label(bar,text="種子").pack(side="left")
@@ -726,7 +727,12 @@ class Panel:
 
     def switch_dimension(self):
         if self.map is not None:
-            self.map["dimension"] = self.map_dim.get()
+            dimension = self.map_dim.get()
+            if dimension != self.map["dimension"]:
+                self.map["centre"] = seedmap.convert_centre(self.map["centre"],dimension)
+                self.map["dimension"] = dimension
+                # An AFK point is an Overworld block; the Nether view does not score it.
+                self.map["afk"] = None
             self.render_map()
 
     def open_map(self,seed,centre,markers,afk=None):
@@ -748,7 +754,7 @@ class Panel:
             centre = seedmap.centre(row)
             # Hit positions are Overworld blocks.
             self.map_dim.set("overworld")
-            self.open_map(row["seed"],centre,markers,centre if markers else None)
+            self.open_map(row["seed"],centre,markers,seedmap.afk_points(row))
 
     def row_version(self):
         # A hit maps with the version of the run that found it; keep the field when that is unknown.
@@ -774,13 +780,23 @@ class Panel:
         args = seedmap.command(runner.ENGINE, m["version"], m["seed"], m["centre"], m["size"], m["scale"], str(out), str(ids),
                                layers=MAP_LAYERS[m["dimension"]], dimension=m["dimension"], afk=m["afk"])
         self.map_status.config(text="繪製中…")
+        # The old view is stale: stop its engine run instead of letting it use CPU. Its late result
+        # (or the error from the kill) carries an old token and is dropped.
+        if self.map_proc and self.map_proc.poll() is None:
+            self.map_proc.terminate()
+        try:
+            proc = self.map_proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                                    stderr=subprocess.PIPE,
+                                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except OSError as exc:
+            self.queue.put(("map_error",(token,str(exc))))
+            return
         def task():
             try:
-                proc = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
-                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                stdout, stderr = proc.communicate()
                 if proc.returncode:
-                    raise ValueError(proc.stderr.decode(errors="replace").strip() or str(proc.returncode))
-                result = seedmap.parse_result(proc.stdout.decode())
+                    raise ValueError(stderr.decode(errors="replace").strip() or str(proc.returncode))
+                result = seedmap.parse_result(stdout.decode())
                 result["ids"] = ids.read_bytes()
                 self.queue.put(("map",(token,str(out),str(ids),result)))
             except (OSError, ValueError) as exc:
@@ -799,7 +815,8 @@ class Panel:
             Path(self.map_ids_file).unlink(missing_ok=True)
         self.map_file, self.map_ids_file = out, ids_file
         c, m = self.map_canvas, self.map
-        self.shown = dict(m, ids=result["ids"], names=result["biomes"], huts=result["huts"])
+        self.shown = dict(m, ids=result["ids"], names=result["biomes"], huts=result["huts"],
+                          hut_boxes=result.get("hut_boxes") or [])
         c.delete("all")
         c.create_image(0,0,anchor="nw",image=self.map_photo)
         w, h = m["size"]
@@ -819,8 +836,8 @@ class Panel:
             px, py = seedmap.to_pixel(hx,hz,m["centre"],m["size"],m["scale"])
             if 0 <= px < w and 0 <= py < h:
                 c.create_rectangle(px-1,py-1,px+2,py+2,fill="black",outline="#ffffff",tags="hut")
-            # Footprint is 7 x 9 whichever way the hut faces; the engine does not report the turn.
-            c.create_rectangle(*seedmap.rect(hx,hz,hx+7,hz+9,*view),outline="#ff9500",tags="hut")
+        for box in result.get("hut_boxes") or []:
+            c.create_rectangle(*seedmap.box_rect(box,*view),outline="#ff9500",tags="hut")
         if result.get("hut_afk"):
             afk = result["hut_afk"]
             self.draw_afk("hut",afk["x"],afk["z"],"#ff9500",f'{afk["blocks"]} 格',view)
@@ -1235,6 +1252,8 @@ class Panel:
             self.closing = True
             self.stop()
         else:
+            if self.map_proc and self.map_proc.poll() is None:
+                self.map_proc.terminate()
             self.map_dir.cleanup()
             self.root.destroy()
 

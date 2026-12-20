@@ -2,6 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -77,10 +78,19 @@ def smoke():
         calls = []
         real_command = panel.seedmap.command
         panel.seedmap.command = lambda *a, **k: calls.append(k) or real_command(*a, **k)
-        app.open_map(0, (-1824, 304), [("hit", -1824, 304)], afk=(-1824, 304))
+        app.open_map(0, (-1824, 304), [("hit", -1824, 304)], afk={"hut": (-1824, 304)})
         pump(root, lambda: app.map_photo is not None)
-        assert calls[-1]["afk"] == (-1824, 304) and calls[-1]["dimension"] == "overworld", calls[-1]
+        assert calls[-1]["afk"] == {"hut": (-1824, 304)} and calls[-1]["dimension"] == "overworld", calls[-1]
+        # Boxes come from the engine, in the hut's own turn: 7 x 9 or 9 x 7 blocks.
+        boxes = app.shown["hut_boxes"]
+        assert boxes and all((b[3]-b[0]+1, b[5]-b[2]+1) in ((7, 9), (9, 7)) for b in boxes), boxes
         assert set(calls[-1]["layers"]) == {"hut", "slime", "monument"}, calls[-1]
+        # A new render stops the engine run of the view it replaces.
+        sleeper = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"])
+        app.map_proc = sleeper
+        app.render_map()
+        assert sleeper.wait(10) is not None
+        pump(root, lambda: app.map_status.cget("text").startswith("種子"))
         labels = [app.map_canvas.itemcget(i, "text") for i in app.map_canvas.find_withtag("structure")
                   if app.map_canvas.type(i) == "text"]
         assert labels == ["hit"], labels
@@ -117,6 +127,12 @@ def smoke():
         app.switch_dimension()
         pump(root, lambda: app.shown["dimension"] == "nether")
         assert calls[-1]["dimension"] == "nether" and calls[-1]["layers"] == ("fortress",), calls[-1]
+        # Overworld (-500, -700) is Nether (-63, -88); an AFK point is not carried over.
+        assert app.map["centre"] == (-63, -88) and app.map["afk"] is None and not calls[-1]["afk"], calls[-1]
+        # Pieces only exist at scale 4: scale 16 says so, and zooming in fills the groups.
+        assert "放大才看得到地獄堡壘" in app.map_status.cget("text"), app.map_status.cget("text")
+        app.zoom_map(-1)
+        pump(root, lambda: app.shown["scale"] == 4)
         assert [w.cget("text") for w in app.map_layers.winfo_children()] == [t for _, t in panel.seedmap.FORTRESS_GROUPS]
         groups = {k for k, _ in panel.seedmap.FORTRESS_GROUPS}
         assert all(c.find_withtag("fortress:"+g) for g in groups), "a fortress group has no boxes"
@@ -129,17 +145,25 @@ def smoke():
         app.map_dim.set("overworld")
         app.switch_dimension()
         pump(root, lambda: app.shown["dimension"] == "overworld")
+        assert app.map["centre"] == (-504, -704), app.map["centre"]
         app.map_seed.delete(0, "end")
         app.map_seed.insert(0, "0")
         app.show_seed()
         pump(root, lambda: app.shown and app.shown["afk"] is None and app.shown["centre"] == (0, 0))
         assert calls[-1]["afk"] is None
-        app.history.selection_set(app.history.get_children()[0])
+        iid = app.history.get_children()[0]
+        app.history.selection_set(iid)
         app.open_row_map()
-        row = app.rows[app.history.get_children()[0]]
+        row = app.rows[iid]
         assert panel.seedmap.markers(row), "hit row has no position"
-        assert calls[-1]["afk"] == tuple(panel.seedmap.centre(row)), calls[-1]
+        # A hut-only row has no engine AFK point: nothing is pinned.
+        assert not panel.seedmap.afk_points(row) and not calls[-1]["afk"], calls[-1]
         pump(root, lambda: app.shown and app.shown["seed"] == row["seed"])
+        # A cluster row pins the hut layer to the engine point (x, z), not to the structure centre.
+        app.rows[iid] = dict(row, afks={"witch": [-1824, 60, 304]})
+        app.open_row_map()
+        assert calls[-1]["afk"] == {"hut": (-1824, 304)}, calls[-1]
+        pump(root, lambda: app.shown and app.shown["afk"] == {"hut": (-1824, 304)})
         panel.seedmap.command = real_command
         app.map_version.delete(0, "end")
         app.map_version.insert(0, "9.9.9")
