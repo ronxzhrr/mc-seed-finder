@@ -16,6 +16,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ledger
 import model
+import seedmap
 
 ENGINE = model.ROOT/"target"/"release"/("mc-seed-finder.exe" if os.name == "nt" else "mc-seed-finder")
 DETAIL = model.ROOT/"tools"/"stagec"/"interiors.py"
@@ -356,7 +357,8 @@ class Job:
                                 counts={k:v["hit"]["counts"] for k,v in chosen[seed].items()
                                         if "counts" in v["hit"]},
                                 unverified={k:v["hit"]["unverified"] for k,v in chosen[seed].items()
-                                            if v["hit"].get("unverified")})
+                                            if v["hit"].get("unverified")},
+                                positions=seedmap.positions(chosen[seed]))
             yield result[seed]
             if c["mode"] == "target" and score >= c["target"]:
                 break
