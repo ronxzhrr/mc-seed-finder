@@ -1,14 +1,35 @@
 """Pure view maths for the control panel's seed map. No tkinter here."""
+from collections import Counter
+import json
+
 import model
 
 SCALES = (4, 16, 64, 256)
 
 
-def command(engine, version, seed, centre, size, scale, out):
+def command(engine, version, seed, centre, size, scale, out, ids):
     x, z = centre
     w, h = size
     return [engine, "map", "--version", version, "--seed", str(seed), "--center", f"{x},{z}",
-            "--size", f"{w}x{h}", "--scale", str(scale), "--out", out]
+            "--size", f"{w}x{h}", "--scale", str(scale), "--out", out,
+            "--ids", ids, "--no-huts"]
+
+
+def parse_result(stdout):
+    """The engine's last stdout line: huts, and biome names when --ids was given."""
+    return json.loads(stdout.strip().splitlines()[-1])
+
+
+def biome_at(ids, w, px, py):
+    """Biome id of pixel (px, py), or None outside the view."""
+    i = py * w + px
+    return ids[i] if 0 <= px < w and 0 <= i < len(ids) else None
+
+
+def legend(ids, names):
+    """[(name, id, count)] for each biome in the grid, most pixels first."""
+    rows = [(names[str(i)], i, n) for i, n in Counter(ids).items()]
+    return sorted(rows, key=lambda r: (-r[2], r[1]))
 
 
 def origin(centre, size, scale):

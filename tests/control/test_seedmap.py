@@ -9,10 +9,30 @@ import seedmap
 
 class SeedMapTest(unittest.TestCase):
     def test_map_command_for_view(self):
-        args = seedmap.command("engine", "1.21.4", 123, (100, -200), (640, 480), 16, "map.png")
+        args = seedmap.command("engine", "1.21.4", 123, (100, -200), (640, 480), 16, "map.png", "ids.bin")
         self.assertEqual(args, ["engine", "map", "--version", "1.21.4", "--seed", "123",
                                 "--center", "100,-200", "--size", "640x480", "--scale", "16",
-                                "--out", "map.png"])
+                                "--out", "map.png", "--ids", "ids.bin", "--no-huts"])
+
+    def test_result_reads_last_stdout_line(self):
+        out = '{"path":"m.png","huts":[[1,2]],"biomes":{"6":"swamp"}}\n'
+        self.assertEqual(seedmap.parse_result(out),
+                         {"path": "m.png", "huts": [[1, 2]], "biomes": {"6": "swamp"}})
+
+    def test_biome_at_reads_row_major_and_stops_at_edges(self):
+        ids = bytes([1, 2, 3, 6, 7, 8])  # 3 wide, 2 tall
+        self.assertEqual(seedmap.biome_at(ids, 3, 0, 0), 1)
+        self.assertEqual(seedmap.biome_at(ids, 3, 2, 0), 3)
+        self.assertEqual(seedmap.biome_at(ids, 3, 0, 1), 6)
+        self.assertIsNone(seedmap.biome_at(ids, 3, 3, 0))
+        self.assertIsNone(seedmap.biome_at(ids, 3, 0, 2))
+        self.assertIsNone(seedmap.biome_at(ids, 3, -1, 0))
+
+    def test_legend_lists_most_pixels_first(self):
+        ids = bytes([1, 6, 6, 1, 6, 0])
+        names = {"0": "ocean", "1": "plains", "6": "swamp"}
+        self.assertEqual(seedmap.legend(ids, names),
+                         [("swamp", 6, 3), ("plains", 1, 2), ("ocean", 0, 1)])
 
     def test_pixel_and_block_round_trip(self):
         centre, size, scale = (100, -200), (640, 480), 16

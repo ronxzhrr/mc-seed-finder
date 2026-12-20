@@ -1,5 +1,6 @@
 """Native GUI smoke test. Run with python3 -I tests/control/gui_smoke.py."""
 from pathlib import Path
+from types import SimpleNamespace
 import json
 import sys
 import tempfile
@@ -64,12 +65,31 @@ def smoke():
         app.map_seed.insert(0, "0")
         app.show_seed()
         pump(root, lambda: app.map_photo is not None)
+        names = app.shown["names"]
+        app.hover_map(SimpleNamespace(x=0, y=0))
+        name = names[str(app.shown["ids"][0])]
+        assert app.map_status.cget("text").startswith(name + " · "), app.map_status.cget("text")
+        assert app.map_legend.winfo_children(), "legend is empty"
         app.map_photo = None
-        app.open_map(0, (0, 0), [("hut", 0, 0)])
+        # Centre on a hut from the map (seed 0, 1.21.4), so a structure is in view.
+        app.map_version.delete(0, "end")
+        app.map_version.insert(0, "1.21.4")
+        app.open_map(0, (-1824, 304), [("hit", -1824, 304)])
         pump(root, lambda: app.map_photo is not None)
         labels = [app.map_canvas.itemcget(i, "text") for i in app.map_canvas.find_all()
                   if app.map_canvas.type(i) == "text"]
-        assert labels == ["hut"], labels
+        assert labels == ["hit"], labels
+        assert app.shown["huts"], "no hut in view"
+        tagged = app.map_canvas.find_withtag("structure")
+        assert tagged and {app.map_canvas.itemcget(i, "state") for i in tagged} == {"normal"}
+        requests = app.map_request
+        app.map_structures.set(False)
+        app.apply_structures()
+        assert {app.map_canvas.itemcget(i, "state") for i in tagged} == {"hidden"}
+        app.map_structures.set(True)
+        app.apply_structures()
+        assert {app.map_canvas.itemcget(i, "state") for i in tagged} == {"normal"}
+        assert app.map_request == requests, "toggle must not re-render"
         app.map_version.delete(0, "end")
         app.map_version.insert(0, "9.9.9")
         app.show_seed()

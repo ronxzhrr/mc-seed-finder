@@ -671,7 +671,7 @@ class Panel:
     def map_page(self):
         page = self.pages["種子地圖"]
         self.map_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.map = self.shown = self.map_file = self.map_photo = self.map_drag = None
+        self.map = self.shown = self.map_file = self.map_ids_file = self.map_photo = self.map_drag = None
         self.map_request = 0
         bar = ttk.Frame(page)
         bar.pack(fill="x",pady=6)
@@ -683,11 +683,16 @@ class Panel:
         self.map_version.insert(0,self.general["version"].get())
         self.map_version.pack(side="left",padx=4)
         ttk.Button(bar,text="顯示",command=self.show_seed).pack(side="left",padx=4)
+        self.map_structures = tk.BooleanVar(master=self.root,value=True)
+        ttk.Checkbutton(bar,text="顯示結構",variable=self.map_structures,
+                        command=self.apply_structures).pack(side="left",padx=8)
         ttk.Button(bar,text="存 PNG",command=self.save_map).pack(side="right",padx=4)
         ttk.Button(bar,text="+",width=3,command=lambda:self.zoom_map(-1)).pack(side="right",padx=4)
         ttk.Button(bar,text="−",width=3,command=lambda:self.zoom_map(1)).pack(side="right")
         self.map_status = ttk.Label(page,text="輸入種子後按顯示，或在命中紀錄按在地圖開啟",style="Note.TLabel")
         self.map_status.pack(side="bottom",fill="x",pady=(6,0))
+        self.map_legend = ttk.Frame(page)
+        self.map_legend.pack(side="right",fill="y",padx=(8,0))
         self.map_canvas = tk.Canvas(page,background="black",highlightthickness=0,width=640,height=480)
         self.map_canvas.pack(fill="both",expand=True)
         c = self.map_canvas
@@ -741,7 +746,8 @@ class Panel:
         self.map_request += 1
         token = self.map_request
         out = Path(self.map_dir.name)/f"map{token}.png"
-        args = seedmap.command(runner.ENGINE, m["version"], m["seed"], m["centre"], m["size"], m["scale"], str(out))
+        ids = Path(self.map_dir.name)/f"ids{token}.bin"
+        args = seedmap.command(runner.ENGINE, m["version"], m["seed"], m["centre"], m["size"], m["scale"], str(out), str(ids))
         self.map_status.config(text="繪製中…")
         def task():
             try:
@@ -749,12 +755,14 @@ class Panel:
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 if proc.returncode:
                     raise ValueError(proc.stderr.decode(errors="replace").strip() or str(proc.returncode))
-                self.queue.put(("map",(token,str(out))))
+                result = seedmap.parse_result(proc.stdout.decode())
+                result["ids"] = ids.read_bytes()
+                self.queue.put(("map",(token,str(out),str(ids),result)))
             except (OSError, ValueError) as exc:
                 self.queue.put(("map_error",(token,str(exc))))
         threading.Thread(target=task,name="seed-map",daemon=True).start()
 
-    def show_map(self,out):
+    def show_map(self,out,ids_file,result):
         try:
             self.map_photo = tk.PhotoImage(master=self.map_canvas,file=out)
         except tk.TclError as exc:
@@ -762,18 +770,44 @@ class Panel:
             return
         if self.map_file:
             Path(self.map_file).unlink(missing_ok=True)
-        self.map_file = out
+        if self.map_ids_file:
+            Path(self.map_ids_file).unlink(missing_ok=True)
+        self.map_file, self.map_ids_file = out, ids_file
         c, m = self.map_canvas, self.map
-        self.shown = dict(m)
+        self.shown = dict(m, ids=result["ids"], names=result["biomes"], huts=result["huts"])
         c.delete("all")
         c.create_image(0,0,anchor="nw",image=self.map_photo)
         w, h = m["size"]
+        for hx, hz in result["huts"]:
+            px, py = seedmap.to_pixel(hx,hz,m["centre"],m["size"],m["scale"])
+            if 0 <= px < w and 0 <= py < h:
+                c.create_rectangle(px-1,py-1,px+2,py+2,fill="black",outline="#ffffff",tags="structure")
         for key, x, z in m["markers"]:
             px, py = seedmap.to_pixel(x,z,m["centre"],m["size"],m["scale"])
             if 0 <= px < w and 0 <= py < h:
-                c.create_oval(px-7,py-7,px+7,py+7,outline="#ff3b30",width=2)
-                c.create_text(px+10,py,text=key,anchor="w",fill="#ff3b30")
+                c.create_oval(px-7,py-7,px+7,py+7,outline="#ff3b30",width=2,tags="structure")
+                c.create_text(px+10,py,text=key,anchor="w",fill="#ff3b30",tags="structure")
+        self.apply_structures()
+        self.show_legend()
         self.map_status.config(text=f'種子 {m["seed"]} · 1 像素 = {m["scale"]} 格')
+
+    def show_legend(self):
+        # Swatch colours come from the PhotoImage, so the colour table stays in the engine.
+        s = self.shown
+        for child in self.map_legend.winfo_children():
+            child.destroy()
+        w = s["size"][0]
+        for name, biome_id, _ in seedmap.legend(s["ids"], s["names"]):
+            i = s["ids"].index(biome_id)
+            colour = "#%02x%02x%02x" % self.map_photo.get(i % w, i // w)
+            row = ttk.Frame(self.map_legend)
+            row.pack(anchor="w",fill="x")
+            tk.Label(row,background=colour,width=2).pack(side="left",padx=(0,6))
+            ttk.Label(row,text=name).pack(side="left")
+
+    def apply_structures(self):
+        # Hiding is a canvas state change: no engine run.
+        self.map_canvas.itemconfigure("structure",state="normal" if self.map_structures.get() else "hidden")
 
     def block_at(self,e,s):
         # Pixel centre, so a hover or click names the block the pixel shows.
@@ -785,7 +819,10 @@ class Panel:
         if self.shown is None:
             return
         x, z = self.block_at(e,self.shown)
-        self.map_status.config(text=f"{x}, {z}")
+        s = self.shown
+        biome = seedmap.biome_at(s["ids"], s["size"][0], e.x, e.y)
+        name = "" if biome is None else s["names"][str(biome)] + " · "
+        self.map_status.config(text=f"{name}{x}, {z}")
 
     def release_map(self,e):
         if self.shown is None or self.map_drag is None:
@@ -1067,11 +1104,12 @@ class Panel:
             self.status.config(text=dict(exhausted="已搜尋完整範圍",budget="已達時間上限",
                                          stopped="已停止",target="已達標").get(value,value))
         elif event=="map":
-            token, out = value
+            token, out, ids_file, result = value
             if token == self.map_request:
-                self.show_map(out)
+                self.show_map(out, ids_file, result)
             else:
                 Path(out).unlink(missing_ok=True)
+                Path(ids_file).unlink(missing_ok=True)
         elif event=="map_error":
             token, text = value
             if token == self.map_request:
