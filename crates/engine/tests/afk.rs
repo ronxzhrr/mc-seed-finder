@@ -1,4 +1,4 @@
-use engine::afk::spawn_volume;
+use engine::afk::{spawn_volume, volume_at};
 use mcrng::JavaRandom;
 
 type Hut = [[i32; 3]; 2];
@@ -159,4 +159,17 @@ fn real_quad_boxes_match_exhaustive() {
     ];
     assert_eq!(spawn_volume(&boxes), (1323, [439, 47, 438]));
     assert_eq!(exhaustive(&boxes), (1323, [439, 47, 438]));
+}
+
+#[test]
+fn volume_at_scores_a_fixed_column() {
+    let boxes = [
+        [[368, 71, 336], [376, 77, 342]],
+        [[368, 63, 512], [374, 69, 520]],
+        [[512, 63, 528], [518, 69, 536]],
+        [[576, 63, 368], [584, 69, 374]],
+    ];
+    // The optimum's own column reaches the optimum at some height.
+    assert_eq!(volume_at(&boxes, [439, 438]), (1323, [439, 47, 438]));
+    assert_eq!(volume_at(&boxes, [439 + 400, 438]).0, 0);
 }

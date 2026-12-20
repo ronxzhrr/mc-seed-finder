@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Map structure layers**: `map --layers hut,slime,monument,fortress` adds slime chunks, ocean monuments and swamp hut AFK points (monument area counts footprint columns within 128 blocks, max 13456), and Nether fortress pieces grouped by kind to stdout. `--dimension nether` draws Nether biomes, and `--afk LAYER:X,Z` scores that layer at a fixed point instead of searching. The control panel's seed map draws them with a checkbox per layer, a 主世界 / 地獄 switch and one checkbox per fortress piece group, and opens a hit at its own AFK point. A structure list beside the map jumps to each hut, monument, fortress or AFK point; `map --scale` now takes 1 to 256 (each step x2) and the wheel zooms around the cursor; huts, monuments and fortresses become fixed-size icons when their box would be under 6 pixels. Fortress pieces carry `start`, the centre of their fortress's start piece.
+
 - **Seed map tab**: The control panel shows a seed's biome map with hit structures marked; pan, zoom, click to copy `/tp`, save PNG. Hover names the biome under the cursor, a legend lists the biomes in view, and a checkbox hides the structures. `map --ids PATH` writes the biome id of each pixel and `--no-huts` leaves the hut squares out of the image.
 
 - **Windows exe icon**: `build-windows.cmd` links `assets/logo/SeedFinder.res` into `SeedFinder.exe` with the MSVC toolchain, so Explorer, shortcuts and the taskbar show the layered-cube icon. GNU toolchains build without it. `tools/logo/make-win-icon.py` packs the `.ico` and `.res` with no Windows SDK; CI builds the exe through the script and checks every icon image is inside.

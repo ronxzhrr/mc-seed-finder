@@ -47,3 +47,19 @@ fn best_cluster_matches_oracle() {
         }
     }
 }
+
+#[test]
+fn cluster_at_matches_best_cluster_on_a_point() {
+    // A zero radius at an eight-block grid point scores just that point.
+    for (seed, x, z) in [
+        (0, 0, 0),
+        (1, 96, -40),
+        (-7, -1024, 2048),
+        (123456789, 8, 8),
+    ] {
+        assert_eq!(
+            engine::slime::cluster_at(seed, [x, z]),
+            best_cluster(seed, [x, z], 0).2
+        );
+    }
+}

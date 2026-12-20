@@ -57,11 +57,32 @@ fn centred_view_origin() {
 
 #[test]
 fn centred_rejects_bad_scale_and_size() {
-    let scale = View::centred(0, 0, 16, 16, 8, 64).err();
+    let scale = View::centred(0, 0, 16, 16, 3, 64).err();
     assert_eq!(
         scale.as_deref(),
-        Some("invalid --scale: use 4, 16, 64 or 256")
+        Some("invalid --scale: use 1, 2, 4, 8, 16, 32, 64, 128 or 256")
     );
     let size = View::centred(0, 0, 5000, 10, 16, 64).err();
     assert_eq!(size.as_deref(), Some("invalid --size: each side 1..=4096"));
+}
+
+#[test]
+fn fine_scales_repeat_the_quart_biome() {
+    let tree = Tree::for_version("1.21.1").unwrap();
+    let coarse = biomes(1, tree, &View::centred(-8, -8, 8, 8, 4, 64).unwrap());
+    assert_eq!(coarse.len(), 64);
+    for scale in [1, 2] {
+        let n = 32 / scale as u32;
+        let view = View::centred(-8, -8, n, n, scale, 64).unwrap();
+        // Both views start at block -24, so pixel (i, j) falls in quart cell (i*scale/4, j*scale/4).
+        assert_eq!((view.x0, view.z0), (-24, -24));
+        let fine = biomes(1, tree, &view);
+        let side = n as usize;
+        for j in 0..side {
+            for i in 0..side {
+                let want = coarse[(j * scale as usize / 4) * 8 + i * scale as usize / 4];
+                assert_eq!(fine[j * side + i], want, "scale {scale} i {i} j {j}");
+            }
+        }
+    }
 }

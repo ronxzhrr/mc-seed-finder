@@ -190,8 +190,8 @@ except Exception as e:
 # @S4
 try:
     cases = [
-        (["map", "--version", "1.21.4", "--seed", "0", "--scale", "8"],
-         "invalid --scale: use 4, 16, 64 or 256"),
+        (["map", "--version", "1.21.4", "--seed", "0", "--scale", "3"],
+         "invalid --scale: use 1, 2, 4, 8, 16, 32, 64, 128 or 256"),
         (["map", "--version", "1.21.4", "--seed", "0", "--size", "5000x10"],
          "invalid --size: each side 1..=4096"),
         (["map", "--version", "1.19.2", "--seed", "0"],
