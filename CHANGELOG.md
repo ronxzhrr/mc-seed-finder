@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **App logo draft**: an isometric pixel cube split into three slabs (Overworld grass, Nether, End stone) in `assets/logo/`, with a stacked-layers variant. `tools/logo/cube.py` regenerates the SVGs; `assets/logo/logo-canvas.html` is the Strata design file. Not yet wired into the app bundle.
+
 - **macOS app (`SeedFinder.app` in a `.dmg`)**: The desktop control panel ships with its own Python, Tk and engine, so Apple silicon users need no Python or Rust; results go to `~/SeedFinder`. Built by `tools/control/build-macos-app.sh` and attached to each GitHub Release with its checksum. Ad-hoc signed, not notarized.
 
 - **Windows Stage C tests**: tally error tests build expected paths with `Path`, matching the backslash paths printed on Windows.
