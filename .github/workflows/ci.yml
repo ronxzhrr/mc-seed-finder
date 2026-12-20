@@ -56,6 +56,13 @@ jobs:
           rm -f target/release/window-test.exe
           rustc --edition 2024 -O tools/control/window.rs -o target/release/SeedFinder.exe
 
+      - name: Build SeedFinder.exe with the app icon
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call tools\control\build-windows.cmd || exit /b 1
+          python -I tests\verify-windows-exe-icon.py target\release\SeedFinder.exe
+
       - name: Verify workspace metadata and notices
         shell: bash
         run: bash tests/verify-workspace-metadata.sh

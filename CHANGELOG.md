@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Windows exe icon**: `build-windows.cmd` links `assets/logo/SeedFinder.res` into `SeedFinder.exe` with the MSVC toolchain, so Explorer, shortcuts and the taskbar show the layered-cube icon. GNU toolchains build without it. `tools/logo/make-win-icon.py` packs the `.ico` and `.res` with no Windows SDK; CI builds the exe through the script and checks every icon image is inside.
+
 - **App icon in use**: `SeedFinder.app` shows the layered-cube icon (`assets/logo/SeedFinder.icns`, named in `Info.plist`), and the control panel window uses it in the title bar, taskbar and Dock on every OS. `tools/logo/make-icns.sh` rebuilds the icon files; CI checks the bundle on macOS.
 
 - **App logo**: an isometric pixel cube in three stacked layers (Overworld grass on top, Nether, End stone at the bottom) in `assets/logo/`, with a side-by-side slab variant. `tools/logo/cube.py` regenerates the SVGs; `assets/logo/logo-canvas.html` is the Strata design file. Not yet wired into the app bundle.
