@@ -109,16 +109,29 @@ class Job:
                 self.stop.wait(0.15)
             self.notify("status", "搜尋中")
 
-    def command(self, args, timeout):
+    def command(self, args, timeout, on_line=None):
+        """Run one engine call. on_line gets each stderr line while it runs."""
         self.poll()
         until = time.monotonic()+timeout
         with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             if os.name != "posix":
                 flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            proc = subprocess.Popen(args, stdout=output, stderr=errors, stdin=subprocess.DEVNULL,
+            proc = subprocess.Popen(args, stdout=output,
+                                    stderr=subprocess.PIPE if on_line else errors,
+                                    stdin=subprocess.DEVNULL,
                                     start_new_session=os.name == "posix",
                                     creationflags=flags)
+            if on_line:
+                def pump():
+                    for line in proc.stderr:
+                        errors.write(line)
+                        try:
+                            on_line(line.decode(errors="replace").strip())
+                        except Exception:  # a bad log line must not stop draining the pipe
+                            pass
+                reader = threading.Thread(target=pump, daemon=True)
+                reader.start()
             try:
                 while proc.poll() is None:
                     self.poll()
@@ -141,9 +154,12 @@ class Job:
                         except OSError:
                             pass
                         proc.wait(5)
+                if on_line:
+                    reader.join(5)
             if proc.returncode:
-                errors.seek(0)
-                raise ValueError(errors.read(4096).decode(errors="replace").strip() or str(proc.returncode))
+                # The engine's error is the last thing it wrote, after any live log lines.
+                errors.seek(max(0, errors.seek(0, os.SEEK_END)-4096))
+                raise ValueError(errors.read().decode(errors="replace").strip() or str(proc.returncode))
             if output.tell() > 64*1024*1024:
                 raise ValueError("結果過大，請縮小批次")
             output.seek(0)
@@ -162,7 +178,40 @@ class Job:
         if self.c["generate"] and not Path(self.c["jar"]).is_file():
             raise ValueError("請選擇原版伺服器 JAR")
 
+    def screen(self, keys, rows, areas=None, timeout=None, on_line=None):
+        """World seeds passing every key, without --matches: the engine stops at the
+        first hit per condition and skips exact volumes. rows are seed or seed48 dicts."""
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            config = folder/"screen.toml"
+            config.write_text(model.toml(self.c, keys, areas), encoding="utf8")
+            with (folder/"batch.jsonl").open("w", encoding="utf8") as stream:
+                for row in rows:
+                    print(json.dumps(row), file=stream)
+            args, limit = [ENGINE, "search", config], timeout or self.c["timeout"]
+            if on_line:
+                raw = self.command(args+["--live", "--progress", "2"], limit, on_line)
+            else:
+                raw = self.command(args, limit)
+        seeds = []
+        for line in raw.splitlines():
+            if line.strip():
+                row = json.loads(line)
+                # Without biome checks a seed48 row prints once for all 65536 sisters.
+                # shortcut: expands every sister into L3, slow when quad rules skip biomes; carry seed48 rows into L3 if that matters.
+                if row.get("sisters") == "all":
+                    seeds.extend((u << 48) | row["seed"] for u in range(65536))
+                else:
+                    seeds.append(row["seed"])
+        return seeds
+
     def probe(self, key, seeds):
+        if seeds and self.c["rules"][key]["role"] == "required":
+            # Only seeds that pass the cheap early-exit check pay for --matches detail.
+            passed = set(self.screen([key], [dict(seed=s) for s in seeds]))
+            seeds = [s for s in seeds if s in passed]
+            if not seeds:
+                return {}
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             config = folder/"condition.toml"
@@ -374,7 +423,12 @@ class Job:
             order = self.order()
             self.notify("order", order)
             try:
-                while True:
+                if model.fast(c):
+                    import pipeline
+                    self.reason = pipeline.Pipeline(self, log).run()
+                    log.save()
+                    self.notify("progress", dict(state))
+                while not model.fast(c):
                     self.boundary()
                     rows = list(islice(inputs, c["batch"]))
                     if not rows:

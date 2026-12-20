@@ -36,8 +36,10 @@ LABELS.update({label:label+" 最低分" for _,label in model.GRADES[:-1]})
 LABELS["min_fortresses"] = "最少連接堡壘數"
 LABELS.update(scope_mode="範圍策略", scope_tier="尺度檔位", scope_x="全域中心 X",
               scope_z="全域中心 Z", scope_radius="統一半徑",
-              custom_scope="自訂此項範圍（覆寫全域）")
+              custom_scope="自訂此項範圍（覆寫全域）",
+              pipeline="搜尋管線", join_regions="L1 合併半徑（區域）· 0 自動")
 OPTIONS = dict(role=model.ROLES, primary=model.NAMES, strategy={"exact":"精確 · 全部候選","fast":"快速 · 每批前 K"},
+               pipeline=model.PIPELINES,
                scope_mode=model.SCOPE_MODES, scope_tier=model.SCOPE_TIERS,
                count={"2":"2","3":"3","4":"4"}, tier={"2":"L2","3":"L3"},
                dimension={"overworld":"主世界","nether":"地獄"},
@@ -452,6 +454,9 @@ class Panel:
         fields(section(a,"評級門檻","按未四捨五入的分數評級，低於 C 為 D。"),self.grades,list(self.grades))
         fields(section(b,"運算限制","使用本機 Rust CPU 引擎。每批完成即存檔，逾時保留前一批進度。"),
                self.general,["threads","batch","timeout","budget","benchmark"])
+        fields(section(b,"搜尋管線","自動：女巫四連與神殿四連皆為必要且未指定種子檔時，走 L0→L4 結構池管線，"
+                       "池快取在輸出資料夾 pools/。其他情況直接掃描，先早停篩選再精算。"),
+               self.general,["pipeline","join_regions"])
         fields(section(b,"詳細分析","精確模式保留所有可能達標者。快速模式只驗證每批前 K 顆，可能漏掉好種子。"),
                self.general,["strategy","top","detail_timeout","worlds"])
         fields(section(b,"原版驗證","預設只讀現有世界。產生世界需專用目錄與各 seed 已接受的 EULA，會寫入伺服器設定。"),
@@ -880,10 +885,17 @@ class Panel:
             self.status.config(text="測試完成")
         elif event=="hit":
             self.add_row(value)
+        elif event=="stage":
+            self.status.config(text=value["stage"])
+            self.notice.config(text=value["text"])
+            if value["fraction"] is not None:
+                self.progress.configure(value=100*value["fraction"])
         elif event=="progress":
             self.state = value
             c=self.job.c
-            if not c["source"]:
+            if model.fast(c):
+                pass  # the "stage" event drives the bar for the pool pipeline
+            elif not c["source"]:
                 self.progress.configure(value=100*value["checked"]/(c["end"]-c["start"]))
             else:
                 try:
